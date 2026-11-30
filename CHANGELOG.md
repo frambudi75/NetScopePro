@@ -4,6 +4,11 @@ All major functional changes, enhancements, and critical fixes are documented he
 
 ## [2.33.9] - 2026-11-30
 ### Added, Fixed & Enhanced
+- **LibreNMS-Style Interactive Network Topology Map (`topology.php`)**:
+  - Replaced rigid static Mermaid SVG diagram with an interactive **Vis.js Network** HTML5 canvas supporting smooth scroll zoom, pan, and free drag-and-drop node placement.
+  - Added multi-mode layout switcher: **Force-Directed (LibreNMS)** organic cluster, **Hierarchy (Top-Down)**, and **Hierarchy (Left-Right)**, with automatic physics stabilization lock so nodes stay calm after settling.
+  - Added persistent **Save Layout / Reset Layout** stored globally in `settings.topology_node_positions` (with `localStorage` fallback) so custom rack/building arrangements persist across sessions.
+  - Added **VLANs & Subnets** layer visibility toggle, instant node search with animated focus zoom, color-coded health edges (dashed red for DOWN links, amber for STP loop alerts, solid blue for online uplinks), and a slide-in **Node Inspector** drawer displaying real-time CPU, memory, active ports, STP state, and direct actions.
 - **Managed Switch Online/Offline Status & 2-Cycle Failure Confirmation (`cron_switch_poll.php`, `includes/db.php`)**:
   - Root cause resolved: Previously, when a managed switch went offline (SNMP unreachable), `cron_switch_poll.php` updated `last_poll = NOW()` and skipped the switch without updating its status or clearing stale CPU, memory, and uptime values, causing dead switches to appear active across the UI and Dashboard.
   - Added `status` (`up`, `down`, `unknown`), `fail_count`, and `last_down` columns to `switches` with automatic non-destructive migration.

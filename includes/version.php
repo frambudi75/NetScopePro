@@ -10,6 +10,7 @@ if (!defined('GITHUB_URL')) define('GITHUB_URL', 'https://github.com/' . GITHUB_
 
 $versions = [
     ['ver' => '2.33.9', 'date' => '2026-11-30', 'changes' => [
+        'LibreNMS-Style Interactive Network Topology Map: Replaced static Mermaid flowchart with Vis.js Network interactive canvas featuring drag-and-drop physics, persistent node coordinate saving, layout switcher (Force-Directed / Top-Down / Left-Right), VLAN/Subnet layer filter, search focus, and slide-in live telemetry inspector',
         'Managed Switch Online/Offline Status Tracking: Added status, fail_count, and last_down columns to switches with 2-cycle failure confirmation before marking DOWN',
         'Switch Down & Recovery Notifications: Integrated automated alerts across Telegram, Discord, Slack, and Email when a managed switch goes offline or recovers (with downtime duration)',
         'Accurate Visual Indicators Across UI: Added ONLINE / TIMEOUT (1/2) / OFFLINE badges and offline card styling on Managed Switches, live SSE status detection in Switch Details, red DOWN nodes on Topology Map, and accurate online counts on Dashboard',
