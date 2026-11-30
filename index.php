@@ -135,7 +135,7 @@ try {
     $switch_online = 0;
     if ($switch_count > 0) {
         try {
-            $switch_online = $db->query("SELECT COUNT(*) FROM switches WHERE last_poll > DATE_SUB(NOW(), INTERVAL 15 MINUTE)")->fetchColumn() ?: 0;
+            $switch_online = $db->query("SELECT COUNT(*) FROM switches WHERE status = 'up' OR (status = 'unknown' AND last_poll > DATE_SUB(NOW(), INTERVAL 15 MINUTE))")->fetchColumn() ?: 0;
         } catch (Exception $e) {}
     }
     

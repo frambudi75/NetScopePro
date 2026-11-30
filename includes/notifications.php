@@ -682,6 +682,98 @@ class NotificationHelper {
         return $success || (!$telegram_enabled && !$email_enabled && !$discord_enabled && !$slack_enabled);
     }
 
+    /**
+     * Notify when a Managed Switch goes DOWN or recovers (UP).
+     */
+    public static function notifySwitchStatus($name, $ip, $status, $model = null, $duration = null) {
+        $telegram_enabled = Settings::enabled('telegram_enabled') && (Settings::get('telegram_notify_switch', '1') === '1');
+        $email_enabled = Settings::enabled('email_enabled');
+        $discord_enabled = Settings::enabled('discord_enabled');
+        $slack_enabled = Settings::enabled('slack_enabled');
+
+        if (!$telegram_enabled && !$email_enabled && !$discord_enabled && !$slack_enabled) return false;
+
+        $is_up = ($status === 'up');
+        $icon = $is_up ? "✅" : "🚨";
+        $state_text = $is_up ? "ONLINE (RECOVERED)" : "OFFLINE (DOWN)";
+        $time = date('Y-m-d H:i:s');
+        $safe_name = htmlspecialchars((string)$name, ENT_QUOTES, 'UTF-8');
+        $safe_ip = htmlspecialchars((string)$ip, ENT_QUOTES, 'UTF-8');
+        $safe_model = htmlspecialchars((string)($model ?: 'Generic'), ENT_QUOTES, 'UTF-8');
+
+        $html_message = "{$icon} <b>Managed Switch Alert: {$state_text}</b>\n\n";
+        $html_message .= "🖧 <b>Switch:</b> {$safe_name}\n";
+        $html_message .= "🌐 <b>IP Address:</b> <code>{$safe_ip}</code>\n";
+        $html_message .= "🏷 <b>Model:</b> {$safe_model}\n";
+        $html_message .= "📊 <b>Status:</b> <b>{$state_text}</b>\n";
+        if ($is_up && !empty($duration)) {
+            $html_message .= "⏱ <b>Downtime:</b> <code>" . htmlspecialchars($duration, ENT_QUOTES, 'UTF-8') . "</code>\n";
+        } elseif (!$is_up) {
+            $html_message .= "⚠️ <b>Detail:</b> SNMP Unreachable (2x consecutive poll timeout)\n";
+        }
+        $html_message .= "\n🕒 <b>Time:</b> {$time}";
+
+        $markdown = "*[ MANAGED SWITCH ALERT: {$state_text} ]*\n" .
+                    "Switch: *{$name}* (`{$ip}`)\n" .
+                    "Model: {$model}\n" .
+                    ($is_up && !empty($duration) ? "Downtime: `{$duration}`\n" : "") .
+                    "Time: {$time}";
+
+        $success = false;
+        if ($telegram_enabled) {
+            if (self::sendTelegram($html_message)) $success = true;
+        }
+
+        if ($discord_enabled) {
+            $embed = [
+                'title' => "{$icon} Switch Alert: {$name} is {$state_text}",
+                'description' => $is_up
+                    ? "Managed switch **{$name}** telah kembali online dan merespons polling SNMP."
+                    : "Managed switch **{$name}** tidak merespons polling SNMP selama 2 siklus berturut-turut.",
+                'color' => $is_up ? 0x10B981 : 0xEF4444,
+                'fields' => [
+                    ['name' => '🖧 Switch', 'value' => $name, 'inline' => true],
+                    ['name' => '🌐 IP Address', 'value' => "`{$ip}`", 'inline' => true],
+                    ['name' => '🏷 Model', 'value' => $model ?: 'Generic', 'inline' => true],
+                    ['name' => '📊 Status', 'value' => "**{$state_text}**", 'inline' => true]
+                ],
+                'footer' => ['text' => APP_NAME . ' Switch Availability Monitor'],
+                'timestamp' => date('c')
+            ];
+            if ($is_up && !empty($duration)) {
+                $embed['fields'][] = ['name' => '⏱ Downtime', 'value' => "`{$duration}`", 'inline' => true];
+            }
+            $embed['fields'][] = ['name' => '🕒 Waktu', 'value' => $time, 'inline' => true];
+            if (self::sendDiscord(null, $embed)) $success = true;
+        }
+
+        if ($slack_enabled) {
+            if (self::sendSlack($markdown)) $success = true;
+        }
+
+        if ($email_enabled) {
+            $type = $is_up ? 'success' : 'danger';
+            $subject = "{$icon} Switch Alert: {$name} ({$ip}) is {$state_text}";
+            $details = [
+                'Switch Name' => $name,
+                'IP Address' => $ip,
+                'Model' => $model ?: 'Generic',
+                'Status' => $state_text,
+                'Time' => $time
+            ];
+            if ($is_up && !empty($duration)) {
+                $details['Downtime Duration'] = $duration;
+            }
+            $lead = $is_up
+                ? "Managed switch <b>{$safe_name}</b> telah kembali online."
+                : "Managed switch <b>{$safe_name}</b> terdeteksi mati / tidak dapat dijangkau via SNMP.";
+            $body = self::getPremiumEmailTemplate("Switch: {$state_text}", $lead, $details, $type, '/switches');
+            if (self::sendEmail($subject, $body)) $success = true;
+        }
+
+        return $success;
+    }
+
     public static $telegram_last_error = null;
 
     public static function testTelegram($token = null, $chat_id = null) {

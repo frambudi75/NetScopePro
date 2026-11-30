@@ -13,7 +13,7 @@ $db = get_db_connection();
 $page_title = "Network Topology Map";
 
 // Fetch switches 
-$switches = $db->query("SELECT id, name, ip_addr, parent_switch_id FROM switches ORDER BY name ASC")->fetchAll();
+$switches = $db->query("SELECT id, name, ip_addr, parent_switch_id, status FROM switches ORDER BY name ASC")->fetchAll();
 
 // Fetch subnets
 $subnets = $db->query("
@@ -46,7 +46,10 @@ foreach ($vlan_data as $v_id => $v_info) {
 // 2. Render Switches
 foreach ($switches as $sw) {
     $sw_node = "SW_" . $sw['id'];
-    $mermaid_logic .= "    " . $sw_node . "[\"&nbsp;&nbsp; " . addslashes($sw['name']) . "&nbsp;&nbsp;\"]:::switch\n";
+    $is_sw_down = (($sw['status'] ?? '') === 'down');
+    $sw_label = addslashes($sw['name']) . ($is_sw_down ? " [DOWN]" : "");
+    $sw_class = $is_sw_down ? "switch_down" : "switch";
+    $mermaid_logic .= "    " . $sw_node . "[\"&nbsp;&nbsp; " . $sw_label . "&nbsp;&nbsp;\"]:::" . $sw_class . "\n";
 }
 
 // 3. Render Subnets
@@ -119,6 +122,7 @@ foreach($subnets as $sub) {
 
 // 7. Styling
 $mermaid_logic .= "\n    classDef switch fill:#58a6ff,stroke:#2563eb,stroke-width:2px,color:#fff;
+    classDef switch_down fill:#ef4444,stroke:#b91c1c,stroke-width:2px,color:#fff;
     classDef router fill:#8b5cf6,stroke:#7c3aed,stroke-width:2px,color:#fff;\n";
 $mermaid_logic .= "    classDef subnet fill:#f59e0b,stroke:#d97706,stroke-width:2px,color:#fff;\n";
 ?>

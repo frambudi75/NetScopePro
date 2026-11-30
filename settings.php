@@ -28,6 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_settings'])) {
         'telegram_bot_token' => $_POST['telegram_bot_token'] ?? '',
         'telegram_chat_id' => $_POST['telegram_chat_id'] ?? '',
         'telegram_notify_loop' => isset($_POST['telegram_notify_loop']) ? '1' : '0',
+        'telegram_notify_switch' => isset($_POST['telegram_notify_switch']) ? '1' : '0',
         'telegram_notify_netwatch' => isset($_POST['telegram_notify_netwatch']) ? '1' : '0',
         'telegram_notify_conflict' => isset($_POST['telegram_notify_conflict']) ? '1' : '0',
         'telegram_notify_sfp' => isset($_POST['telegram_notify_sfp']) ? '1' : '0',
@@ -286,6 +287,9 @@ include 'includes/header.php';
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.6rem;">
                     <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.8rem; color: var(--text);">
                         <input type="checkbox" name="telegram_notify_loop" value="1" <?php echo ($settings['telegram_notify_loop'] ?? '1') == '1' ? 'checked' : ''; ?>> 🔄 L2 Loop & STP Blocking
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.8rem; color: var(--text);">
+                        <input type="checkbox" name="telegram_notify_switch" value="1" <?php echo ($settings['telegram_notify_switch'] ?? '1') == '1' ? 'checked' : ''; ?>> 🖧 Managed Switch Down / Up
                     </label>
                     <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.8rem; color: var(--text);">
                         <input type="checkbox" name="telegram_notify_netwatch" value="1" <?php echo ($settings['telegram_notify_netwatch'] ?? '1') == '1' ? 'checked' : ''; ?>> 🚨 Netwatch Host Down / Up

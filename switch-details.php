@@ -2171,6 +2171,15 @@ document.getElementById('portSearch')?.addEventListener('input', function() {
     es.onmessage = function(e) {
         try {
             const d = JSON.parse(e.data);
+            if (d.status === 'down') {
+                badge.textContent = 'OFFLINE';
+                badge.style.background = 'rgba(239,68,68,0.15)';
+                badge.style.color = '#ef4444';
+            } else {
+                badge.textContent = 'LIVE';
+                badge.style.background = 'rgba(34,197,94,0.15)';
+                badge.style.color = '#22c55e';
+            }
             if (cpuVal) cpuVal.textContent = d.cpu + '%';
             setBar(cpuBar, d.cpu, 80, 'var(--danger)', 'var(--primary)');
             if (memVal) memVal.textContent = d.mem + '%';

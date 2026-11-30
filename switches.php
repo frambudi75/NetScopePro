@@ -74,14 +74,34 @@ include 'includes/header.php';
         </div>
     <?php endif; ?>
     
-    <?php foreach ($switches as $switch): ?>
-    <div class="card">
+    <?php foreach ($switches as $switch):
+        $sw_status = $switch['status'] ?? (!empty($switch['last_poll']) ? 'up' : 'unknown');
+        $sw_fails  = (int)($switch['fail_count'] ?? 0);
+        $is_down   = ($sw_status === 'down');
+    ?>
+    <div class="card" style="<?php echo $is_down ? 'border: 1px solid rgba(239, 68, 68, 0.55); box-shadow: 0 0 18px rgba(239, 68, 68, 0.08);' : ''; ?>">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem;">
             <div>
-                <h3 style="font-size: 1.125rem;"><?php echo htmlspecialchars($switch['name']); ?></h3>
+                <h3 style="font-size: 1.125rem; display: flex; align-items: center; gap: 8px;">
+                    <span style="width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: <?php echo $is_down ? '#ef4444' : ($sw_status === 'up' ? '#10b981' : '#94a3b8'); ?>; box-shadow: 0 0 8px <?php echo $is_down ? '#ef4444' : ($sw_status === 'up' ? '#10b981' : 'transparent'); ?>;"></span>
+                    <?php echo htmlspecialchars($switch['name']); ?>
+                </h3>
                 <code style="color: var(--primary);"><?php echo htmlspecialchars($switch['ip_addr']); ?></code>
             </div>
             <div style="display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end;">
+                <?php if ($is_down): ?>
+                <span style="background: rgba(239, 68, 68, 0.2); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.45); padding: 2px 7px; border-radius: 4px; font-size: 0.65rem; font-weight: 800;">
+                    OFFLINE / DOWN
+                </span>
+                <?php elseif ($sw_fails === 1): ?>
+                <span style="background: rgba(245, 158, 11, 0.2); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.4); padding: 2px 7px; border-radius: 4px; font-size: 0.65rem; font-weight: 800;" title="1x SNMP Poll Timeout - Menunggu konfirmasi siklus ke-2">
+                    TIMEOUT (1/2)
+                </span>
+                <?php elseif ($sw_status === 'up'): ?>
+                <span style="background: rgba(16, 185, 129, 0.15); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.3); padding: 2px 7px; border-radius: 4px; font-size: 0.65rem; font-weight: 800;">
+                    ONLINE
+                </span>
+                <?php endif; ?>
                 <?php if (!empty($switch['loop_detected'])): ?>
                 <span style="background: rgba(239, 68, 68, 0.2); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.4); padding: 2px 6px; border-radius: 4px; font-size: 0.65rem; font-weight: 800; display: flex; align-items: center; gap: 3px;">
                     <i data-lucide="alert-triangle" style="width: 10px; height: 10px;"></i> LOOP ALERT
@@ -110,7 +130,19 @@ include 'includes/header.php';
             </div>
         <?php endif; ?>
         
-        <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1.5rem; background: rgba(0,0,0,0.05); padding: 0.75rem; border-radius: 8px;">
+        <?php if ($is_down): ?>
+            <div style="background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 6px; padding: 0.55rem 0.75rem; margin-bottom: 1rem; font-size: 0.75rem; color: #f87171; display: flex; align-items: center; gap: 8px;">
+                <i data-lucide="wifi-off" style="width: 15px; height: 15px; color: #ef4444; flex-shrink: 0;"></i>
+                <div>
+                    <strong>Switch Unreachable (DOWN)</strong>
+                    <?php if (!empty($switch['last_down'])): ?>
+                        <div style="font-size: 0.7rem; opacity: 0.85;">Sejak: <?php echo date('d M Y H:i', strtotime($switch['last_down'])); ?></div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        <?php endif; ?>
+
+        <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1.5rem; background: rgba(0,0,0,0.05); padding: 0.75rem; border-radius: 8px; <?php echo $is_down ? 'opacity: 0.5;' : ''; ?>">
             <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
                 <span>CPU Usage</span>
                 <span style="font-weight: 600; color: var(--text);"><?php echo (int)($switch['cpu_usage'] ?? 0); ?>%</span>
@@ -132,7 +164,7 @@ include 'includes/header.php';
             <p style="margin-bottom: 0.4rem;"><i data-lucide="cpu" style="width: 14px; vertical-align: middle;"></i> Model: <strong><?php echo htmlspecialchars($switch['model'] ?? 'Unknown'); ?></strong></p>
             <p style="margin-bottom: 0.4rem;"><i data-lucide="timer" style="width: 14px; vertical-align: middle;"></i> Uptime: <?php echo htmlspecialchars($switch['uptime'] ?? '-'); ?></p>
             <?php if (isset($switch['total_ports']) && $switch['total_ports'] > 0): ?>
-            <p style="margin-bottom: 0.4rem;"><i data-lucide="cable" style="width: 14px; vertical-align: middle;"></i> Ports: <strong style="color: var(--success);"><?php echo (int)$switch['active_ports']; ?></strong> / <?php echo (int)$switch['total_ports']; ?> up</p>
+            <p style="margin-bottom: 0.4rem;"><i data-lucide="cable" style="width: 14px; vertical-align: middle;"></i> Ports: <?php if ($is_down): ?><strong style="color: var(--danger);">Offline</strong> (last: <?php echo (int)$switch['active_ports']; ?> / <?php echo (int)$switch['total_ports']; ?>)<?php else: ?><strong style="color: var(--success);"><?php echo (int)$switch['active_ports']; ?></strong> / <?php echo (int)$switch['total_ports']; ?> up<?php endif; ?></p>
             <?php endif; ?>
             <p style="margin-bottom: 0.4rem;"><i data-lucide="shield" style="width: 14px; vertical-align: middle;"></i> Community: <?php echo htmlspecialchars($switch['community']); ?></p>
             <p><i data-lucide="clock" style="width: 14px; vertical-align: middle;"></i> Last Poll: <?php echo $switch['last_poll'] ? date('d M Y H:i', strtotime($switch['last_poll'])) : 'Never'; ?></p>

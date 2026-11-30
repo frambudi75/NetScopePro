@@ -232,6 +232,9 @@ function run_auto_migrations($db, $force = false) {
                 `loop_detected` tinyint(1) DEFAULT 0,
                 `loop_details` varchar(255) DEFAULT NULL,
                 `stp_topology_changes` int(11) DEFAULT 0,
+                `status` enum('up','down','unknown') NOT NULL DEFAULT 'unknown',
+                `fail_count` int(11) NOT NULL DEFAULT 0,
+                `last_down` timestamp NULL DEFAULT NULL,
                 PRIMARY KEY (`id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
         } catch (Exception $e) {}
@@ -629,6 +632,16 @@ function run_auto_migrations($db, $force = false) {
         }
         if (!in_array('stp_topology_changes', $sw_cols)) {
             $db->exec("ALTER TABLE switches ADD COLUMN stp_topology_changes INT DEFAULT 0");
+        }
+        if (!in_array('status', $sw_cols)) {
+            $db->exec("ALTER TABLE switches ADD COLUMN status ENUM('up', 'down', 'unknown') NOT NULL DEFAULT 'unknown'");
+            $db->exec("UPDATE switches SET status = 'up' WHERE last_poll IS NOT NULL AND status = 'unknown'");
+        }
+        if (!in_array('fail_count', $sw_cols)) {
+            $db->exec("ALTER TABLE switches ADD COLUMN fail_count INT(11) NOT NULL DEFAULT 0");
+        }
+        if (!in_array('last_down', $sw_cols)) {
+            $db->exec("ALTER TABLE switches ADD COLUMN last_down TIMESTAMP NULL DEFAULT NULL");
         }
     } catch (Exception $e) {}
 

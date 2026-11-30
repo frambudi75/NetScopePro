@@ -203,10 +203,44 @@ foreach ($switches as $switch) {
         
         // Fast reachability check (1.0s timeout, 1 retry) to prevent freezing on dead switches
         $sys_descr = @snmp2_get($ip, $community, ".1.3.6.1.2.1.1.1.0", 1000000, 1);
+        $prev_status = $switch['status'] ?? 'unknown';
+        $prev_fails  = (int)($switch['fail_count'] ?? 0);
+
         if ($sys_descr === false || $sys_descr === "") {
-            echo "  ⚠️ Switch is UNREACHABLE or SNMP timed out (1s). Skipping detailed walk.\n";
-            $db->prepare("UPDATE switches SET last_poll = NOW() WHERE id = ?")->execute([$switch['id']]);
+            $new_fails = $prev_fails + 1;
+            echo "  ⚠️ Switch is UNREACHABLE or SNMP timed out (1s) [Fail #{$new_fails}/2]. Skipping detailed walk.\n";
+
+            if ($new_fails >= 2) {
+                if ($prev_status !== 'down') {
+                    $db->prepare("UPDATE switches SET status = 'down', fail_count = ?, last_down = NOW(), cpu_usage = 0, memory_usage = 0, uptime = 'Offline / Unreachable', last_poll = NOW() WHERE id = ?")
+                       ->execute([$new_fails, $switch['id']]);
+                    echo "  🚨 Switch confirmed DOWN (2 consecutive failures). Dispatching notification...\n";
+                    if (class_exists('NotificationHelper')) {
+                        NotificationHelper::notifySwitchStatus($switch['name'], $ip, 'down', $switch['model'] ?? 'Generic');
+                    }
+                    if (class_exists('AuditLogHelper')) {
+                        AuditLogHelper::log('switch_down', 'switch', $switch['id'], "Switch {$switch['name']} ({$ip}) is DOWN (SNMP unreachable)");
+                    }
+                } else {
+                    $db->prepare("UPDATE switches SET status = 'down', fail_count = ?, cpu_usage = 0, memory_usage = 0, uptime = 'Offline / Unreachable', last_poll = NOW() WHERE id = ?")
+                       ->execute([$new_fails, $switch['id']]);
+                }
+            } else {
+                // First failure: record fail_count = 1 and wait for next poll cycle to confirm before alerting
+                $db->prepare("UPDATE switches SET fail_count = ?, last_poll = NOW() WHERE id = ?")
+                   ->execute([$new_fails, $switch['id']]);
+            }
             continue;
+        }
+
+        // Switch is reachable: compute recovery downtime if previously down
+        $recovery_duration = null;
+        if ($prev_status === 'down' && !empty($switch['last_down'])) {
+            $down_sec = max(0, time() - strtotime($switch['last_down']));
+            $d_h = floor($down_sec / 3600);
+            $d_m = floor(($down_sec % 3600) / 60);
+            $d_s = $down_sec % 60;
+            $recovery_duration = ($d_h > 0 ? "{$d_h}h " : "") . ($d_m > 0 || $d_h > 0 ? "{$d_m}m " : "") . "{$d_s}s";
         }
 
         // Reset per-switch STP and Loop trackers to prevent cross-switch leakage
@@ -241,9 +275,19 @@ foreach ($switches as $switch) {
         $cpu = min(100, max(0, (int)$cpu));
         $mem = min(100, max(0, (int)$mem));
         
-        // Save System Stats
-        $db->prepare("UPDATE switches SET model = ?, uptime = ?, cpu_usage = ?, memory_usage = ?, temperature = ?, system_info = ? WHERE id = ?")
+        // Save System Stats & mark ONLINE
+        $db->prepare("UPDATE switches SET status = 'up', fail_count = 0, model = ?, uptime = ?, cpu_usage = ?, memory_usage = ?, temperature = ?, system_info = ? WHERE id = ?")
            ->execute([$model, $uptime_str, $cpu, $mem, $temp, $system_info, $switch['id']]);
+
+        if ($prev_status === 'down') {
+            echo "  ✅ Switch RECOVERED (ONLINE). Dispatching recovery notification...\n";
+            if (class_exists('NotificationHelper')) {
+                NotificationHelper::notifySwitchStatus($switch['name'], $ip, 'up', $model, $recovery_duration);
+            }
+            if (class_exists('AuditLogHelper')) {
+                AuditLogHelper::log('switch_up', 'switch', $switch['id'], "Switch {$switch['name']} ({$ip}) recovered ONLINE" . ($recovery_duration ? " after {$recovery_duration}" : ""));
+            }
+        }
 
         // Save to History (for graphs) - cleanup handled by retention policy
         $db->prepare("INSERT INTO switch_health_history (switch_id, cpu_usage, memory_usage) VALUES (?, ?, ?)")

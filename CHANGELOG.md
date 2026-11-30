@@ -2,6 +2,20 @@
 
 All major functional changes, enhancements, and critical fixes are documented here.
 
+## [2.33.9] - 2026-11-30
+### Added, Fixed & Enhanced
+- **Managed Switch Online/Offline Status & 2-Cycle Failure Confirmation (`cron_switch_poll.php`, `includes/db.php`)**:
+  - Root cause resolved: Previously, when a managed switch went offline (SNMP unreachable), `cron_switch_poll.php` updated `last_poll = NOW()` and skipped the switch without updating its status or clearing stale CPU, memory, and uptime values, causing dead switches to appear active across the UI and Dashboard.
+  - Added `status` (`up`, `down`, `unknown`), `fail_count`, and `last_down` columns to `switches` with automatic non-destructive migration.
+  - Implemented 2-cycle consecutive poll failure confirmation (`fail_count >= 2`) before marking a switch `down`, preventing false alarms from transient packet loss while resetting CPU/Memory to `0%` and Uptime to `Offline / Unreachable` once confirmed down.
+- **Automated Switch Down & Recovery Notifications (`includes/notifications.php`, `settings.php`)**:
+  - Added `NotificationHelper::notifySwitchStatus()` delivering instant alerts via Telegram, Discord, Slack, and Email on state transitions (`up` → `down` and `down` → `up` with calculated downtime duration).
+  - Added `Managed Switch Down / Up` alert trigger toggle in System Settings.
+- **Real-Time Status Indicators Across All Views (`switches.php`, `switch-details.php`, `api/switch-health-stream.php`, `index.php`, `topology.php`)**:
+  - Added status LED and `ONLINE`, `TIMEOUT (1/2)`, and `OFFLINE / DOWN` badges with red alert banner on switch cards in `switches.php`.
+  - Added live SNMP reachability check to SSE health stream (`api/switch-health-stream.php`) so `switch-details.php` dynamically switches the badge between `LIVE` and `OFFLINE`.
+  - Updated Dashboard (`index.php`) online switch counter and Topology Map (`topology.php`) node styling to highlight offline switches in red (`[DOWN]`).
+
 ## [2.33.8] - 2026-11-27
 ### Fixed & Enhanced
 - **Telegram Notification Test Reliability (`settings.php`, `includes/notifications.php`)**:
