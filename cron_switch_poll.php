@@ -83,13 +83,15 @@ snmp_set_valueretrieval(SNMP_VALUE_PLAIN);
 
 $db = get_db_connection();
 
-// Self-heal BIGINT UNSIGNED on switch_port_vlans & switch_port_map to prevent SQLSTATE[22003] 167 Out of range on 'id'
+// Self-heal BIGINT UNSIGNED on high-frequency tables to prevent SQLSTATE[22003] 167 Out of range on 'id'
 try {
     $colInfo = $db->query("SHOW COLUMNS FROM switch_port_vlans LIKE 'id'")->fetch(PDO::FETCH_ASSOC);
     if ($colInfo && stripos($colInfo['Type'] ?? '', 'bigint') === false) {
         $db->exec("DELETE FROM switch_port_vlans");
         $db->exec("ALTER TABLE switch_port_vlans MODIFY COLUMN id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT = 1");
-        $db->exec("ALTER TABLE switch_port_map MODIFY COLUMN id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT");
+        foreach (['switch_port_map', 'switch_port_history', 'switch_port_latest_counters', 'switch_health_history', 'ip_addresses', 'settings', 'audit_logs'] as $t) {
+            try { $db->exec("ALTER TABLE `{$t}` MODIFY COLUMN `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT"); } catch (Exception $e) {}
+        }
     }
 } catch (Exception $e) {}
 

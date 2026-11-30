@@ -764,7 +764,7 @@ function run_auto_migrations($db, $force = false) {
         $db->exec("DELETE FROM switch_port_vlans");
         $db->exec("ALTER TABLE switch_port_vlans MODIFY COLUMN id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT = 1");
     } catch (Exception $e) {}
-    foreach (['switch_port_map', 'switch_port_history', 'switch_port_latest_counters', 'switch_health_history', 'netwatch_history'] as $tbl) {
+    foreach (['switch_port_map', 'switch_port_history', 'switch_port_latest_counters', 'switch_health_history', 'netwatch_history', 'ip_addresses', 'settings', 'stats_history', 'audit_logs', 'ip_conflict_events'] as $tbl) {
         try {
             $db->exec("ALTER TABLE `{$tbl}` MODIFY COLUMN `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT");
         } catch (Exception $e) {}
