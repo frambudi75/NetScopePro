@@ -23,22 +23,27 @@ fi
 # Run database auto-upgrade/migration with auto-healing and error tolerance
 php /var/www/html/includes/db_upgrade.php || echo "[entrypoint] Warning: Initial db_upgrade check encountered issues. App will continue auto-healing on request."
 
-# Start a background loop for automated tasks with startup grace period
+# Start independent background loops with graceful SIGTERM timeouts to prevent deadlocks & zombie DB connections
 (
-  # Wait 60s after container boot so Apache can serve requests smoothly without background contention
-  sleep 60
+  # Fast Monitoring Loop: Netwatch + Switch Availability & L2 Polling (every 60s)
+  sleep 30
   while true; do
     echo "[$(date)] Running Netwatch Monitor..."
-    php /var/www/html/cron_netwatch.php || true
-    sleep 10
+    timeout -s TERM -k 15s 120s php /var/www/html/cron_netwatch.php || true
+    sleep 5
 
     echo "[$(date)] Polling Manageable Switches..."
-    php /var/www/html/cron_switch_poll.php || true
-    sleep 10
+    timeout -s TERM -k 15s 240s php /var/www/html/cron_switch_poll.php || true
+    sleep 60
+  done
+) &
 
+(
+  # Heavy Subnet Discovery Loop: ARP / Nmap / Masscan (every 300s, isolated so it never blocks switch/netwatch polling)
+  sleep 60
+  while true; do
     echo "[$(date)] Running Discovery Scanner..."
-    php /var/www/html/cron_scanner.php || true
-    
+    timeout -s TERM -k 15s 300s php /var/www/html/cron_scanner.php || true
     sleep 300
   done
 ) &

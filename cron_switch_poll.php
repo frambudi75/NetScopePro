@@ -276,7 +276,7 @@ foreach ($switches as $switch) {
         $mem = min(100, max(0, (int)$mem));
         
         // Save System Stats & mark ONLINE
-        $db->prepare("UPDATE switches SET status = 'up', fail_count = 0, model = ?, uptime = ?, cpu_usage = ?, memory_usage = ?, temperature = ?, system_info = ? WHERE id = ?")
+        $db->prepare("UPDATE switches SET status = 'up', fail_count = 0, last_poll = NOW(), model = ?, uptime = ?, cpu_usage = ?, memory_usage = ?, temperature = ?, system_info = ? WHERE id = ?")
            ->execute([$model, $uptime_str, $cpu, $mem, $temp, $system_info, $switch['id']]);
 
         if ($prev_status === 'down') {
@@ -301,7 +301,7 @@ foreach ($switches as $switch) {
         
         // 1. Get Bridge Port → ifIndex mapping
         // OID: .1.3.6.1.2.1.17.1.4.1.2 (dot1dBasePortIfIndex)
-        $port_to_ifindex = @snmprealwalk($ip, $community, ".1.3.6.1.2.1.17.1.4.1.2");
+        $port_to_ifindex = @snmprealwalk($ip, $community, ".1.3.6.1.2.1.17.1.4.1.2", 1500000, 1);
         $ifindex_map = [];
         if ($port_to_ifindex && is_array($port_to_ifindex)) {
             foreach ($port_to_ifindex as $oid => $val) {
@@ -325,7 +325,7 @@ foreach ($switches as $switch) {
                 if ($v_id >= 1002 && $v_id <= 1005) continue;
                 
                 $v_comm = $community . '@' . $v_id;
-                $v_map = @snmprealwalk($ip, $v_comm, ".1.3.6.1.2.1.17.1.4.1.2");
+                $v_map = @snmprealwalk($ip, $v_comm, ".1.3.6.1.2.1.17.1.4.1.2", 1500000, 1);
                 if ($v_map && is_array($v_map)) {
                     foreach ($v_map as $v_oid => $v_val) {
                         $v_parts = explode('.', $v_oid);
@@ -378,9 +378,9 @@ foreach ($switches as $switch) {
         // Standard OID: dot1qVlanStaticTaggedPorts (.1.3.6.1.2.1.17.7.1.4.3.1.2)
         // Also: dot1qVlanCurrentEgressPorts (.1.3.6.1.2.1.17.7.1.4.2.1.4)
         echo "  Fetching Tagged VLANs per port...\n";
-        $tagged_ports_vlan = @snmprealwalk($ip, $community, ".1.3.6.1.2.1.17.7.1.4.3.1.2");
+        $tagged_ports_vlan = @snmprealwalk($ip, $community, ".1.3.6.1.2.1.17.7.1.4.3.1.2", 1500000, 1);
         if (!$tagged_ports_vlan) {
-            $tagged_ports_vlan = @snmprealwalk($ip, $community, ".1.3.6.1.2.1.17.7.1.4.2.1.4");
+            $tagged_ports_vlan = @snmprealwalk($ip, $community, ".1.3.6.1.2.1.17.7.1.4.2.1.4", 1500000, 1);
         }
         $tagged_vlans_per_ifindex = [];
         if ($tagged_ports_vlan && is_array($tagged_ports_vlan)) {
@@ -421,15 +421,15 @@ foreach ($switches as $switch) {
         // Also fallback alaVlanPortType (.1.3.6.1.4.1.6486.800.1.2.1.11.1.2.1.3 or 801)
         $is_alcatel = (stripos($system_info, 'Alcatel') !== false || stripos($system_info, 'OmniSwitch') !== false || stripos($model, 'Alcatel') !== false);
         if ($is_alcatel || empty($tagged_vlans_per_ifindex)) {
-            $alcatel_vlan_ports = @snmprealwalk($ip, $community, ".1.3.6.1.4.1.6486.800.1.2.1.3.1.1.2.1.1.3");
+            $alcatel_vlan_ports = @snmprealwalk($ip, $community, ".1.3.6.1.4.1.6486.800.1.2.1.3.1.1.2.1.1.3", 1500000, 1);
             if (empty($alcatel_vlan_ports)) {
-                $alcatel_vlan_ports = @snmprealwalk($ip, $community, ".1.3.6.1.4.1.6486.801.1.2.1.3.1.1.2.1.1.3");
+                $alcatel_vlan_ports = @snmprealwalk($ip, $community, ".1.3.6.1.4.1.6486.801.1.2.1.3.1.1.2.1.1.3", 1500000, 1);
             }
             if (empty($alcatel_vlan_ports)) {
-                $alcatel_vlan_ports = @snmprealwalk($ip, $community, ".1.3.6.1.4.1.6486.800.1.2.1.11.1.2.1.3");
+                $alcatel_vlan_ports = @snmprealwalk($ip, $community, ".1.3.6.1.4.1.6486.800.1.2.1.11.1.2.1.3", 1500000, 1);
             }
             if (empty($alcatel_vlan_ports)) {
-                $alcatel_vlan_ports = @snmprealwalk($ip, $community, ".1.3.6.1.4.1.6486.801.1.2.1.11.1.2.1.3");
+                $alcatel_vlan_ports = @snmprealwalk($ip, $community, ".1.3.6.1.4.1.6486.801.1.2.1.11.1.2.1.3", 1500000, 1);
             }
             if ($alcatel_vlan_ports && is_array($alcatel_vlan_ports)) {
                 echo "  Alcatel VLAN-Port table detected: parsing Access (PVID) & 802.1Q tagged ports...\n";
@@ -483,9 +483,9 @@ foreach ($switches as $switch) {
             }
 
             // Also check Alcatel alaVlanPortDefaultVlan (.1.3.6.1.4.1.6486.800.1.2.1.11.1.2.1.1 or 801)
-            $ala_def_vlans = @snmprealwalk($ip, $community, ".1.3.6.1.4.1.6486.800.1.2.1.11.1.2.1.1");
+            $ala_def_vlans = @snmprealwalk($ip, $community, ".1.3.6.1.4.1.6486.800.1.2.1.11.1.2.1.1", 1500000, 1);
             if (empty($ala_def_vlans)) {
-                $ala_def_vlans = @snmprealwalk($ip, $community, ".1.3.6.1.4.1.6486.801.1.2.1.11.1.2.1.1");
+                $ala_def_vlans = @snmprealwalk($ip, $community, ".1.3.6.1.4.1.6486.801.1.2.1.11.1.2.1.1", 1500000, 1);
             }
             if ($ala_def_vlans && is_array($ala_def_vlans)) {
                 foreach ($ala_def_vlans as $oid => $val) {
@@ -598,7 +598,7 @@ foreach ($switches as $switch) {
 
         // 5.5 Poll Spanning Tree Protocol (STP) & Loop Protection Status
         echo "  Polling Spanning Tree (STP) & Loop Status...\n";
-        $stp_proto_raw = @snmp2_get($ip, $community, ".1.3.6.1.2.1.17.2.1.0");
+        $stp_proto_raw = @snmp2_get($ip, $community, ".1.3.6.1.2.1.17.2.1.0", 1500000, 1);
         $stp_protocol = 'none';
         $stp_enabled = 0;
         if ($stp_proto_raw !== false) {
@@ -612,11 +612,11 @@ foreach ($switches as $switch) {
             $stp_enabled = 1;
         }
 
-        $stp_top_changes_raw = @snmp2_get($ip, $community, ".1.3.6.1.2.1.17.2.4.0");
+        $stp_top_changes_raw = @snmp2_get($ip, $community, ".1.3.6.1.2.1.17.2.4.0", 1500000, 1);
         $stp_top_changes = ($stp_top_changes_raw !== false) ? (int)trim(str_replace(['INTEGER: ', 'Counter32: '], '', $stp_top_changes_raw)) : 0;
 
         // Poll STP Port States: .1.3.6.1.2.1.17.2.15.1.3 (1=disabled, 2=blocking, 3=listening, 4=learning, 5=forwarding, 6=broken)
-        $stp_port_states_raw = @snmprealwalk($ip, $community, ".1.3.6.1.2.1.17.2.15.1.3");
+        $stp_port_states_raw = @snmprealwalk($ip, $community, ".1.3.6.1.2.1.17.2.15.1.3", 1500000, 1);
         $stp_port_states_by_bport = [];
         $stp_state_by_port_name = [];
         if ($stp_port_states_raw && is_array($stp_port_states_raw)) {
@@ -762,7 +762,7 @@ foreach ($switches as $switch) {
 
         // Standard Q-BRIDGE-MIB fallback (dot1qTpFdbPort .1.3.6.1.2.1.17.7.1.2.2.1.2)
         if (empty($fdb_table)) {
-            $fdb_table = @snmprealwalk($ip, $community, ".1.3.6.1.2.1.17.7.1.2.2.1.2");
+            $fdb_table = @snmprealwalk($ip, $community, ".1.3.6.1.2.1.17.7.1.2.2.1.2", 2000000, 1);
             $is_vlan_aware = ($fdb_table !== false && count($fdb_table) > 0);
             
             if ($is_alcatel && $is_vlan_aware) {
@@ -773,7 +773,7 @@ foreach ($switches as $switch) {
             // Fallback: dot1dTpFdbPort (.1.3.6.1.2.1.17.4.3.1.2) - Generic (no VLAN)
             if (!$is_vlan_aware) {
                 echo "    dot1q empty, falling back to generic bridge table...\n";
-                $fdb_table = @snmprealwalk($ip, $community, ".1.3.6.1.2.1.17.4.3.1.2");
+                $fdb_table = @snmprealwalk($ip, $community, ".1.3.6.1.2.1.17.4.3.1.2", 2000000, 1);
             }
         }
         
@@ -792,7 +792,7 @@ foreach ($switches as $switch) {
                 if ($vlan_num >= 1002 && $vlan_num <= 1005) continue;
                 
                 $vlan_community = $community . '@' . $vlan_num;
-                $vlan_fdb = @snmprealwalk($ip, $vlan_community, ".1.3.6.1.2.1.17.4.3.1.2");
+                $vlan_fdb = @snmprealwalk($ip, $vlan_community, ".1.3.6.1.2.1.17.4.3.1.2", 2000000, 1);
                 if ($vlan_fdb && is_array($vlan_fdb)) {
                     foreach ($vlan_fdb as $oid => $val) {
                         $fdb_table[$oid . '.__vlan__.' . $vlan_num] = $val;
@@ -1410,7 +1410,7 @@ foreach ($switches as $switch) {
 
     foreach ($arp_tables as $table) {
         echo "    Trying {$table['name']}...\n";
-        $arp_raw_macs = @snmp2_real_walk($ip, $community, $table['oid']);
+        $arp_raw_macs = @snmp2_real_walk($ip, $community, $table['oid'], 1500000, 1);
         
         if ($arp_raw_macs && count($arp_raw_macs) > 0) {
             echo "    Found " . count($arp_raw_macs) . " raw entries.\n";

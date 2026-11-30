@@ -15,6 +15,11 @@ All major functional changes, enhancements, and critical fixes are documented he
   - Added status LED and `ONLINE`, `TIMEOUT (1/2)`, and `OFFLINE / DOWN` badges with red alert banner on switch cards in `switches.php`.
   - Added live SNMP reachability check to SSE health stream (`api/switch-health-stream.php`) so `switch-details.php` dynamically switches the badge between `LIVE` and `OFFLINE`.
   - Updated Dashboard (`index.php`) online switch counter and Topology Map (`topology.php`) node styling to highlight offline switches in red (`[DOWN]`).
+- **Anti-Freeze Background Poller & MariaDB Zero-Zombie Guard (`entrypoint.sh`, `includes/db.php`, `api/switch-health-stream.php`, `cron_switch_poll.php`)**:
+  - Root cause resolved: In Docker containers, sequential execution of `cron_netwatch.php`, `cron_switch_poll.php`, and `cron_scanner.php` inside a single `while true` loop without OS-level `timeout` caused all background polling to freeze indefinitely if any subprocess or SNMP walk hung.
+  - Separated fast monitoring (`cron_netwatch.php` + `cron_switch_poll.php` every 60s) from heavy subnet scanning (`cron_scanner.php` every 300s) in `entrypoint.sh`, wrapping each in `timeout -s TERM -k 15s` so hung workers terminate gracefully without stalling future cycles.
+  - Prevented sleeping/zombie MariaDB connections by setting `SESSION wait_timeout = 120, SESSION interactive_timeout = 120` on PDO connect, releasing the DB connection before entering the SSE stream loop in `api/switch-health-stream.php`, and bounding SSE stream iterations.
+  - Added explicit timeout and retry bounds (`1.5s - 2.0s`, 1 retry) to all remaining `@snmprealwalk` calls in `cron_switch_poll.php`.
 
 ## [2.33.8] - 2026-11-27
 ### Fixed & Enhanced

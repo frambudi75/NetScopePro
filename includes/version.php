@@ -12,7 +12,8 @@ $versions = [
     ['ver' => '2.33.9', 'date' => '2026-11-30', 'changes' => [
         'Managed Switch Online/Offline Status Tracking: Added status, fail_count, and last_down columns to switches with 2-cycle failure confirmation before marking DOWN',
         'Switch Down & Recovery Notifications: Integrated automated alerts across Telegram, Discord, Slack, and Email when a managed switch goes offline or recovers (with downtime duration)',
-        'Accurate Visual Indicators Across UI: Added ONLINE / TIMEOUT (1/2) / OFFLINE badges and offline card styling on Managed Switches, live SSE status detection in Switch Details, red DOWN nodes on Topology Map, and accurate online counts on Dashboard'
+        'Accurate Visual Indicators Across UI: Added ONLINE / TIMEOUT (1/2) / OFFLINE badges and offline card styling on Managed Switches, live SSE status detection in Switch Details, red DOWN nodes on Topology Map, and accurate online counts on Dashboard',
+        'Anti-Deadlock Background Poller & Zero-Zombie MariaDB Guard: Isolated Netwatch/Switch monitoring loop (60s) from heavy Subnet Scanner loop (300s) with graceful SIGTERM timeouts in entrypoint.sh, explicit SNMP walk timeouts, SSE DB connection release, and MariaDB SESSION wait_timeout=120'
     ]],
     ['ver' => '2.33.8', 'date' => '2026-11-27', 'changes' => [
         'Telegram Test Uses Live Form Values: The Test button now sends with the Bot Token and Chat ID currently typed in the form, no longer requiring Save first',

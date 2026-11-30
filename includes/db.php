@@ -24,7 +24,7 @@ function get_db_connection($maxRetries = 1, $retryDelaySeconds = 2) {
         $attempt++;
         try {
             $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
-            $pdo->exec("SET time_zone = '+07:00'");
+            $pdo->exec("SET time_zone = '+07:00', SESSION wait_timeout = 120, SESSION interactive_timeout = 120");
             run_auto_migrations($pdo);
             $pdo_instance = $pdo;
             return $pdo_instance;
@@ -39,7 +39,7 @@ function get_db_connection($maxRetries = 1, $retryDelaySeconds = 2) {
                     $rawPdo = null;
 
                     $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
-                    $pdo->exec("SET time_zone = '+07:00'");
+                    $pdo->exec("SET time_zone = '+07:00', SESSION wait_timeout = 120, SESSION interactive_timeout = 120");
                     run_auto_migrations($pdo);
                     $pdo_instance = $pdo;
                     return $pdo_instance;

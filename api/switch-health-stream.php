@@ -51,6 +51,10 @@ $community = $switch['community'];
 if (!extension_loaded('snmp')) {
     // If SNMP not available, just stream DB data
     $send_db_data = true;
+} else {
+    // Release MariaDB connection before entering the SSE loop to prevent sleeping DB connections
+    $stmt = null;
+    $db = null;
 }
 
 snmp_set_quick_print(1);
@@ -191,9 +195,9 @@ function poll_live_health_generic(string $ip, string $community): array {
     return ['cpu' => $cpu, 'mem' => $mem];
 }
 
-// Stream loop - send a new event every 5 seconds
+// Stream loop - send a new event every 5 seconds (max 36 iterations = 3 min; browser EventSource auto-reconnects)
 $iteration = 0;
-while (true) {
+while ($iteration < 36) {
     if (connection_aborted()) break;
 
     if (!empty($send_db_data)) {
