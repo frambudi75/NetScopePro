@@ -82,6 +82,17 @@ snmp_set_quick_print(1);
 snmp_set_valueretrieval(SNMP_VALUE_PLAIN);
 
 $db = get_db_connection();
+
+// Self-heal BIGINT UNSIGNED on switch_port_vlans & switch_port_map to prevent SQLSTATE[22003] 167 Out of range on 'id'
+try {
+    $colInfo = $db->query("SHOW COLUMNS FROM switch_port_vlans LIKE 'id'")->fetch(PDO::FETCH_ASSOC);
+    if ($colInfo && stripos($colInfo['Type'] ?? '', 'bigint') === false) {
+        $db->exec("DELETE FROM switch_port_vlans");
+        $db->exec("ALTER TABLE switch_port_vlans MODIFY COLUMN id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT = 1");
+        $db->exec("ALTER TABLE switch_port_map MODIFY COLUMN id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT");
+    }
+} catch (Exception $e) {}
+
 $switch_id = (int)($_GET['id'] ?? 0);
 
 $query = "SELECT * FROM switches";
@@ -567,14 +578,20 @@ foreach ($switches as $switch) {
             // If none found, will use normalized fallback later
         }
 
-        // Phase 1.5: Register all discovered tagged VLANs per port into switch_port_vlans
+        // Phase 1.5: Register all discovered tagged VLANs per port into switch_port_vlans (deduplicated per port+vlan)
+        $registered_port_vlans = [];
         if (!empty($tagged_vlans_per_ifindex)) {
             echo "  Registering tagged VLANs to database for discovered ports...\n";
             foreach ($tagged_vlans_per_ifindex as $t_ifindex => $t_vlans) {
                 $raw_t_name = $name_map[$t_ifindex] ?? ($name_map_ifname[$t_ifindex] ?? ($name_map_ifdescr[$t_ifindex] ?? null));
                 $t_port_name = normalize_port_name($raw_t_name, null, $t_ifindex, $system_info);
                 if (!$t_port_name) continue;
-                foreach ($t_vlans as $t_vid) {
+                foreach (array_unique($t_vlans) as $t_vid) {
+                    $t_vid = (int)$t_vid;
+                    if ($t_vid <= 0) continue;
+                    $pv_key = $t_port_name . ':' . $t_vid;
+                    if (isset($registered_port_vlans[$pv_key])) continue;
+                    $registered_port_vlans[$pv_key] = true;
                     $t_vname = isset($vlan_names[$t_vid]) ? trim($vlan_names[$t_vid], '" ') : null;
                     $db->prepare("INSERT IGNORE INTO switch_port_vlans (switch_id, port_name, vlan_id, vlan_name, is_tagged) VALUES (?, ?, ?, ?, 1)")
                        ->execute([$switch['id'], $t_port_name, $t_vid, $t_vname]);
@@ -586,10 +603,13 @@ foreach ($switches as $switch) {
         if (!empty($pvid_map)) {
             echo "  Registering Access/Untagged VLANs (PVID) to database for discovered ports...\n";
             foreach ($pvid_map as $u_ifindex => $u_vid) {
+                $u_vid = (int)$u_vid;
                 if ($u_vid <= 0) continue;
                 $raw_u_name = $name_map[$u_ifindex] ?? ($name_map_ifname[$u_ifindex] ?? ($name_map_ifdescr[$u_ifindex] ?? null));
                 $u_port_name = normalize_port_name($raw_u_name, (int)($u_ifindex % 1000), $u_ifindex, $system_info);
                 if (!$u_port_name) continue;
+                $pv_key = $u_port_name . ':' . $u_vid;
+                $registered_port_vlans[$pv_key] = true;
                 $u_vname = isset($vlan_names[$u_vid]) ? trim($vlan_names[$u_vid], '" ') : 'VLAN ' . $u_vid;
                 $db->prepare("INSERT INTO switch_port_vlans (switch_id, port_name, vlan_id, vlan_name, is_tagged) VALUES (?, ?, ?, ?, 0) ON DUPLICATE KEY UPDATE is_tagged = 0, vlan_name = VALUES(vlan_name)")
                    ->execute([$switch['id'], $u_port_name, $u_vid, $u_vname]);
@@ -968,21 +988,29 @@ foreach ($switches as $switch) {
                     $stmt->execute([$mac_addr, $switch['id'], $port_name, $vlan_id, $vlan_name, $port_status, $port_stp_state, $port_type, $port_speed, $port_alias]);
                     $discovered_count++;
 
-                    // Save all tagged VLANs for this port
+                    // Save all tagged VLANs for this port (once per port+vlan, not repeated per MAC)
                     if ($ifindex && isset($tagged_vlans_per_ifindex[$ifindex])) {
                         foreach ($tagged_vlans_per_ifindex[$ifindex] as $tagged_vlan_id) {
+                            $tagged_vlan_id = (int)$tagged_vlan_id;
+                            $pv_key = $port_name . ':' . $tagged_vlan_id;
+                            if (isset($registered_port_vlans[$pv_key])) continue;
+                            $registered_port_vlans[$pv_key] = true;
                             $vlan_name_for_tagged = $vlan_names[$tagged_vlan_id] ?? null;
                             $db->prepare("INSERT IGNORE INTO switch_port_vlans (switch_id, port_name, vlan_id, vlan_name, is_tagged) VALUES (?, ?, ?, ?, 1)")
                                ->execute([$switch['id'], $port_name, $tagged_vlan_id, $vlan_name_for_tagged]);
                         }
                     }
 
-                    // Auto-register non-PVID VLANs learned via traffic as tagged VLANs for this port
+                    // Auto-register non-PVID VLANs learned via traffic as tagged VLANs for this port (once per port+vlan)
                     $port_pvid = $pvid_map[$bridge_port] ?? ($pvid_map[$ifindex] ?? 1);
                     if ($vlan_id && (int)$vlan_id !== (int)$port_pvid) {
-                        $vlan_name_for_tagged = isset($vlan_names[$vlan_id]) ? trim($vlan_names[$vlan_id], '" ') : null;
-                        $db->prepare("INSERT IGNORE INTO switch_port_vlans (switch_id, port_name, vlan_id, vlan_name, is_tagged) VALUES (?, ?, ?, ?, 1)")
-                           ->execute([$switch['id'], $port_name, $vlan_id, $vlan_name_for_tagged]);
+                        $pv_key = $port_name . ':' . (int)$vlan_id;
+                        if (!isset($registered_port_vlans[$pv_key])) {
+                            $registered_port_vlans[$pv_key] = true;
+                            $vlan_name_for_tagged = isset($vlan_names[$vlan_id]) ? trim($vlan_names[$vlan_id], '" ') : null;
+                            $db->prepare("INSERT IGNORE INTO switch_port_vlans (switch_id, port_name, vlan_id, vlan_name, is_tagged) VALUES (?, ?, ?, ?, 1)")
+                               ->execute([$switch['id'], $port_name, $vlan_id, $vlan_name_for_tagged]);
+                        }
                     }
 
                 }

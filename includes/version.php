@@ -3,13 +3,14 @@
  * NetScope Pro Version Information
  */
 
-if (!defined('APP_VERSION')) define('APP_VERSION', '2.33.9');
+if (!defined('APP_VERSION')) define('APP_VERSION', '2.33.10');
 if (!defined('APP_RELEASE_DATE')) define('APP_RELEASE_DATE', '2026-11-30');
 if (!defined('GITHUB_REPO')) define('GITHUB_REPO', 'frambudi75/NetScopePro');
 if (!defined('GITHUB_URL')) define('GITHUB_URL', 'https://github.com/' . GITHUB_REPO);
 
 $versions = [
-    ['ver' => '2.33.9', 'date' => '2026-11-30', 'changes' => [
+    ['ver' => '2.33.10', 'date' => '2026-11-30', 'changes' => [
+        'Fixed SQLSTATE[22003] 167 Out of Range on switch_port_vlans.id: Upgraded high-frequency polling tables to BIGINT UNSIGNED AUTO_INCREMENT, reset exhausted AUTO_INCREMENT sequence, and deduplicated per-port VLAN inserts to stop InnoDB auto-increment burn',
         'LibreNMS-Style Interactive Network Topology Map: Replaced static Mermaid flowchart with Vis.js Network interactive canvas featuring drag-and-drop physics, persistent node coordinate saving, layout switcher (Force-Directed / Top-Down / Left-Right), VLAN/Subnet layer filter, search focus, and slide-in live telemetry inspector',
         'Managed Switch Online/Offline Status Tracking: Added status, fail_count, and last_down columns to switches with 2-cycle failure confirmation before marking DOWN',
         'Switch Down & Recovery Notifications: Integrated automated alerts across Telegram, Discord, Slack, and Email when a managed switch goes offline or recovers (with downtime duration)',

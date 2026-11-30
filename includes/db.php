@@ -759,6 +759,17 @@ function run_auto_migrations($db, $force = false) {
         $db->exec("DELETE FROM topology_links WHERE parent_switch_id NOT IN (SELECT id FROM switches)");
     } catch (Exception $e) {}
 
+    // 28b. Upgrade high-frequency polling tables id to BIGINT UNSIGNED AUTO_INCREMENT to prevent INT(11) 2.14B overflow (Error 167)
+    try {
+        $db->exec("DELETE FROM switch_port_vlans");
+        $db->exec("ALTER TABLE switch_port_vlans MODIFY COLUMN id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT = 1");
+    } catch (Exception $e) {}
+    foreach (['switch_port_map', 'switch_port_history', 'switch_port_latest_counters', 'switch_health_history', 'netwatch_history'] as $tbl) {
+        try {
+            $db->exec("ALTER TABLE `{$tbl}` MODIFY COLUMN `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT");
+        } catch (Exception $e) {}
+    }
+
     // 29. Record schema version to skip future DDL runs for this version
     try {
         $ver = defined('APP_VERSION') ? APP_VERSION : '2.33.7';

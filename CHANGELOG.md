@@ -2,8 +2,12 @@
 
 All major functional changes, enhancements, and critical fixes are documented here.
 
-## [2.33.9] - 2026-11-30
+## [2.33.10] - 2026-11-30
 ### Added, Fixed & Enhanced
+- **Switch Poller AUTO_INCREMENT Overflow Fix (`SQLSTATE[22003]: 167 Out of range value for column 'id'`) (`cron_switch_poll.php`, `includes/db.php`)**:
+  - Root cause resolved: Repeated `INSERT IGNORE INTO switch_port_vlans` calls inside the per-MAC FDB loop burned through InnoDB `AUTO_INCREMENT` IDs until `switch_port_vlans.id` hit `2,147,483,647` (signed `INT(11)` limit), causing subsequent polls to abort at Phase 1.5b with `Numeric value out of range: 167`.
+  - Upgraded `id` on `switch_port_vlans`, `switch_port_map`, `switch_port_history`, `switch_port_latest_counters`, `switch_health_history`, and `netwatch_history` to `BIGINT UNSIGNED NOT NULL AUTO_INCREMENT` and reset the `switch_port_vlans` sequence.
+  - Added in-memory `$registered_port_vlans` deduplication in `cron_switch_poll.php` so each `(port_name, vlan_id)` pair is inserted at most once per switch poll cycle instead of once per MAC address.
 - **LibreNMS-Style Interactive Network Topology Map (`topology.php`)**:
   - Replaced rigid static Mermaid SVG diagram with an interactive **Vis.js Network** HTML5 canvas supporting smooth scroll zoom, pan, and free drag-and-drop node placement.
   - Added multi-mode layout switcher: **Force-Directed (LibreNMS)** organic cluster, **Hierarchy (Top-Down)**, and **Hierarchy (Left-Right)**, with automatic physics stabilization lock so nodes stay calm after settling.
