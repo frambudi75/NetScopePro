@@ -3,12 +3,16 @@
  * NetScope Pro Version Information
  */
 
-if (!defined('APP_VERSION')) define('APP_VERSION', '2.33.10');
+if (!defined('APP_VERSION')) define('APP_VERSION', '2.34.0');
 if (!defined('APP_RELEASE_DATE')) define('APP_RELEASE_DATE', '2026-11-30');
 if (!defined('GITHUB_REPO')) define('GITHUB_REPO', 'frambudi75/NetScopePro');
 if (!defined('GITHUB_URL')) define('GITHUB_URL', 'https://github.com/' . GITHUB_REPO);
 
 $versions = [
+    ['ver' => '2.34.0', 'date' => '2026-11-30', 'changes' => [
+        'End Device Support in Topology Link Manager & Network Map: Connect Server Assets, Netwatch Hosts, IPAM Devices, or Custom End Devices (Server, Access Point, CCTV/NVR, Router/Firewall, Printer, Workstation) directly to any Switch or Subnet with optional port/interface labels and live status tracking',
+        'End Devices Layer Toggle & Inspector Card: Added 1-click End Devices visibility toggle in Network Map toolbar, port labels on topology links, and detailed End Device inspector drawer'
+    ]],
     ['ver' => '2.33.10', 'date' => '2026-11-30', 'changes' => [
         'Fixed SQLSTATE[22003] 167 Out of Range on switch_port_vlans.id: Upgraded high-frequency polling tables to BIGINT UNSIGNED AUTO_INCREMENT, reset exhausted AUTO_INCREMENT sequence, and deduplicated per-port VLAN inserts to stop InnoDB auto-increment burn',
         'LibreNMS-Style Interactive Network Topology Map: Replaced static Mermaid flowchart with Vis.js Network interactive canvas featuring drag-and-drop physics, persistent node coordinate saving, layout switcher (Force-Directed / Top-Down / Left-Right), VLAN/Subnet layer filter, search focus, and slide-in live telemetry inspector',

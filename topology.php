@@ -71,6 +71,34 @@ $subnets = $db->query("
 // Fetch manual links from Link Manager
 $manual_links = $db->query("SELECT * FROM topology_links")->fetchAll(PDO::FETCH_ASSOC);
 
+// Fetch end-device inventories for live status & enrichment
+$server_assets_by_id = [];
+$server_assets_by_ip = [];
+try {
+    foreach ($db->query("SELECT * FROM server_assets")->fetchAll(PDO::FETCH_ASSOC) as $sa) {
+        $server_assets_by_id[(int)$sa['id']] = $sa;
+        if (!empty($sa['ip_address'])) $server_assets_by_ip[$sa['ip_address']] = $sa;
+    }
+} catch (Exception $e) {}
+
+$netwatch_by_id = [];
+$netwatch_by_ip = [];
+try {
+    foreach ($db->query("SELECT * FROM netwatch")->fetchAll(PDO::FETCH_ASSOC) as $nw) {
+        $netwatch_by_id[(int)$nw['id']] = $nw;
+        if (!empty($nw['host'])) $netwatch_by_ip[$nw['host']] = $nw;
+    }
+} catch (Exception $e) {}
+
+$ip_devices_by_id = [];
+$ip_devices_by_ip = [];
+try {
+    foreach ($db->query("SELECT id, subnet_id, ip_addr, hostname, mac_addr, vendor, os, state, last_seen FROM ip_addresses")->fetchAll(PDO::FETCH_ASSOC) as $ipd) {
+        $ip_devices_by_id[(int)$ipd['id']] = $ipd;
+        if (!empty($ipd['ip_addr'])) $ip_devices_by_ip[$ipd['ip_addr']] = $ipd;
+    }
+} catch (Exception $e) {}
+
 // Fetch saved node positions
 $saved_positions_raw = Settings::get('topology_node_positions', '{}');
 $saved_positions = json_decode($saved_positions_raw ?: '{}', true);
@@ -223,14 +251,23 @@ foreach ($switches as $sw) {
     }
 }
 
-// 5. Edges: Manual Topology Links (Switch->Switch and Switch->VLAN/Subnet)
+// 5. Edges & End-Device Nodes: Manual Topology Links (Switch/Subnet -> Switch, VLAN/Subnet, or End Device)
 $rendered_vlan_sub = [];
+$end_device_nodes_added = [];
 foreach ($manual_links as $link) {
+    $src_type = $link['source_type'] ?? 'switch';
     $psid = (int)$link['parent_switch_id'];
-    if (!isset($switch_map[$psid])) continue;
-    $source = 'SW_' . $psid;
+    if ($src_type === 'subnet') {
+        if (!isset($subnet_map[$psid])) continue;
+        $source = 'SUB_' . $psid;
+    } else {
+        if (!isset($switch_map[$psid])) continue;
+        $source = 'SW_' . $psid;
+    }
+    $port_lbl = trim((string)($link['port_label'] ?? ''));
 
-    if ($link['target_type'] === 'switch') {
+    $tt = $link['target_type'] ?? 'subnet';
+    if ($tt === 'switch') {
         $tsid = (int)$link['target_id'];
         if (!isset($switch_map[$tsid])) continue;
         $ekey = "{$source}->SW_{$tsid}";
@@ -243,15 +280,16 @@ foreach ($manual_links as $link) {
             'from'      => $source,
             'to'        => 'SW_' . $tsid,
             'edge_type' => 'redundant_switch',
+            'label'     => $port_lbl,
             'is_down'   => (($t_sw['status'] ?? '') === 'down'),
             'is_loop'   => !empty($t_sw['loop_detected'])
         ];
-    } else {
+    } elseif ($tt === 'subnet') {
         $sub_id = (int)$link['target_id'];
         if (!isset($subnet_map[$sub_id])) continue;
         $target_sub = $subnet_map[$sub_id];
 
-        if (!empty($target_sub['vlan_id'])) {
+        if (!empty($target_sub['vlan_id']) && $src_type === 'switch') {
             $vid = (int)$target_sub['vlan_id'];
             $ekey1 = "{$source}->VLAN_{$vid}";
             if (!isset($edge_seen[$ekey1])) {
@@ -261,6 +299,7 @@ foreach ($manual_links as $link) {
                     'from'      => $source,
                     'to'        => 'VLAN_' . $vid,
                     'edge_type' => 'vlan_link',
+                    'label'     => $port_lbl,
                     'is_down'   => false,
                     'is_loop'   => false
                 ];
@@ -287,10 +326,95 @@ foreach ($manual_links as $link) {
                     'from'      => $source,
                     'to'        => 'SUB_' . $sub_id,
                     'edge_type' => 'subnet_link',
+                    'label'     => $port_lbl,
                     'is_down'   => false,
                     'is_loop'   => false
                 ];
             }
+        }
+    } elseif (in_array($tt, ['server_asset', 'netwatch', 'ip_device', 'custom_device'], true)) {
+        $tid = (int)$link['target_id'];
+        $dev_node_id = 'DEV_' . $tt . '_' . $tid;
+        $dev_name = $link['device_name'] ?: '';
+        $dev_ip = $link['device_ip'] ?: '';
+        $dev_cat = $link['device_category'] ?: 'End Device';
+        $dev_status = 'up';
+        $dev_mac = '';
+        $dev_vendor = '';
+        $dev_url = 'devices';
+
+        if ($tt === 'server_asset') {
+            if (!isset($server_assets_by_id[$tid])) continue;
+            $sa = $server_assets_by_id[$tid];
+            $dev_name = $sa['hostname'];
+            $dev_ip = $sa['ip_address'];
+            $dev_cat = $link['device_category'] ?: ($sa['category'] ?: 'Server');
+            $st_raw = strtolower((string)($sa['status'] ?? 'unknown'));
+            $dev_status = ($st_raw === 'offline' || $st_raw === 'down') ? 'down' : 'up';
+            $dev_url = 'server-assets';
+        } elseif ($tt === 'netwatch') {
+            if (!isset($netwatch_by_id[$tid])) continue;
+            $nw = $netwatch_by_id[$tid];
+            $dev_name = $nw['name'];
+            $dev_ip = $nw['host'];
+            $dev_cat = $link['device_category'] ?: 'Monitored Host';
+            $dev_status = (($nw['status'] ?? 'up') === 'down') ? 'down' : 'up';
+            $dev_url = 'netwatch';
+        } elseif ($tt === 'ip_device') {
+            if (!isset($ip_devices_by_id[$tid])) continue;
+            $ipd = $ip_devices_by_id[$tid];
+            $dev_ip = $ipd['ip_addr'];
+            $dev_name = $ipd['hostname'] ?: $ipd['ip_addr'];
+            $dev_cat = $link['device_category'] ?: 'Host';
+            $dev_mac = $ipd['mac_addr'] ?? '';
+            $dev_vendor = $ipd['vendor'] ?? '';
+            $dev_status = (($ipd['state'] ?? 'active') === 'offline') ? 'down' : 'up';
+            $dev_url = !empty($ipd['subnet_id']) ? ('subnet-details?id=' . (int)$ipd['subnet_id']) : 'devices';
+        } else {
+            // Custom device: enrich live status automatically if IP matches Netwatch, Server Assets, or IPAM
+            if ($dev_ip && isset($netwatch_by_ip[$dev_ip])) {
+                $dev_status = (($netwatch_by_ip[$dev_ip]['status'] ?? 'up') === 'down') ? 'down' : 'up';
+            } elseif ($dev_ip && isset($server_assets_by_ip[$dev_ip])) {
+                $st_raw = strtolower((string)($server_assets_by_ip[$dev_ip]['status'] ?? 'up'));
+                $dev_status = ($st_raw === 'offline' || $st_raw === 'down') ? 'down' : 'up';
+            }
+            if ($dev_ip && isset($ip_devices_by_ip[$dev_ip])) {
+                $ipd = $ip_devices_by_ip[$dev_ip];
+                $dev_mac = $ipd['mac_addr'] ?? '';
+                $dev_vendor = $ipd['vendor'] ?? '';
+                if (!empty($ipd['subnet_id'])) $dev_url = 'subnet-details?id=' . (int)$ipd['subnet_id'];
+            }
+        }
+
+        if (!isset($end_device_nodes_added[$dev_node_id])) {
+            $end_device_nodes_added[$dev_node_id] = true;
+            $graph_nodes[] = [
+                'id'        => $dev_node_id,
+                'kind'      => 'device',
+                'raw_id'    => $tid,
+                'name'      => $dev_name ?: ($dev_ip ?: 'End Device'),
+                'ip'        => $dev_ip ?: '-',
+                'category'  => $dev_cat,
+                'status'    => $dev_status,
+                'mac'       => $dev_mac,
+                'vendor'    => $dev_vendor,
+                'port_label'=> $port_lbl,
+                'url'       => $dev_url
+            ];
+        }
+
+        $ekey = "{$source}->{$dev_node_id}";
+        if (!isset($edge_seen[$ekey])) {
+            $edge_seen[$ekey] = true;
+            $graph_edges[] = [
+                'id'        => 'E_' . $ekey,
+                'from'      => $source,
+                'to'        => $dev_node_id,
+                'edge_type' => 'device_link',
+                'label'     => $port_lbl,
+                'is_down'   => ($dev_status === 'down'),
+                'is_loop'   => false
+            ];
         }
     }
 }
@@ -632,6 +756,11 @@ include 'includes/header.php';
             <span>VLANs &amp; Subnets</span>
         </button>
 
+        <button type="button" id="btn-toggle-devices" class="topo-ctrl-btn active" title="Show or hide End Device nodes">
+            <i data-lucide="monitor" style="width: 14px;"></i>
+            <span>End Devices</span>
+        </button>
+
         <button type="button" id="btn-toggle-physics" class="topo-ctrl-btn" title="Toggle auto-spacing physics simulation">
             <i data-lucide="orbit" style="width: 14px;"></i>
             <span id="lbl-physics">Unlock Physics</span>
@@ -695,6 +824,7 @@ include 'includes/header.php';
             <span class="topo-legend-item"><span class="topo-legend-swatch" style="background: #3d1316; border: 2px solid #f85149;"></span> Switch Down / Loop</span>
             <span class="topo-legend-item"><span class="topo-legend-swatch" style="background: #1f242c; border: 1px solid #8b949e;"></span> VLAN</span>
             <span class="topo-legend-item"><span class="topo-legend-swatch" style="background: #2b2111; border: 1px solid #d29922;"></span> Subnet</span>
+            <span class="topo-legend-item"><span class="topo-legend-swatch" style="background: #1a162b; border: 1px solid #a371f7;"></span> End Device</span>
         </div>
 
         <!-- Slide-in Node Inspector -->
@@ -758,6 +888,7 @@ include 'includes/header.php';
     } catch (e) {}
 
     let showSubnets = true;
+    let showDevices = true;
     let physicsEnabled = false;
     let currentLayout = 'force';
     const nodeMetaMap = {};
@@ -876,6 +1007,45 @@ include 'includes/header.php';
             return item;
         }
 
+        if (n.kind === 'device') {
+            const isDown = (n.status === 'down');
+            const bg = isDown ? '#3d1316' : '#1a162b';
+            const border = isDown ? '#f85149' : '#a371f7';
+            const hiBg = isDown ? '#4c181c' : '#272042';
+            const hiBorder = isDown ? '#ff7b72' : '#d2a8ff';
+            const subLine = (n.ip && n.ip !== '-') ? n.ip : n.category;
+            const catLine = isDown ? `${n.category} [DOWN]` : n.category;
+            const item = {
+                id: n.id,
+                label: `<b>${n.name}</b>\n<code>${subLine}</code>\n<i>${catLine}</i>`,
+                shape: 'box',
+                margin: { top: 7, right: 11, bottom: 7, left: 11 },
+                borderWidth: isDown ? 2.2 : 1.5,
+                color: {
+                    background: bg,
+                    border: border,
+                    highlight: { background: hiBg, border: hiBorder },
+                    hover: { background: hiBg, border: hiBorder }
+                },
+                font: {
+                    color: '#e6edf3',
+                    face: 'Inter, sans-serif',
+                    size: 11,
+                    multi: 'html',
+                    bold: { color: '#ffffff', size: 12, face: 'Inter, sans-serif' },
+                    mono: { color: '#8b949e', size: 10, face: 'JetBrains Mono, monospace' },
+                    ital: { color: isDown ? '#ff7b72' : '#d2a8ff', size: 10, face: 'Inter, sans-serif' }
+                },
+                shapeProperties: { borderRadius: 5 },
+                hidden: !showDevices
+            };
+            if (hasPos) {
+                item.x = pos.x;
+                item.y = pos.y;
+            }
+            return item;
+        }
+
         // Subnet node
         const item = {
             id: n.id,
@@ -930,16 +1100,22 @@ include 'includes/header.php';
         } else if (e.edge_type === 'subnet_link') {
             color = '#9e6a03';
             width = 1.3;
+        } else if (e.edge_type === 'device_link') {
+            color = '#8957e5';
+            width = 1.5;
         }
 
         const isLayer3Edge = (e.edge_type === 'vlan_link' || e.edge_type === 'subnet_link');
+        const isDeviceEdge = (e.edge_type === 'device_link');
         return {
             id: e.id,
             from: e.from,
             to: e.to,
+            label: e.label || undefined,
+            font: e.label ? { color: '#8b949e', size: 10, face: 'JetBrains Mono, monospace', background: '#0d1117', strokeWidth: 0 } : undefined,
             width: width,
             dashes: dashes,
-            hidden: isLayer3Edge && !showSubnets,
+            hidden: (isLayer3Edge && !showSubnets) || (isDeviceEdge && !showDevices),
             arrows: (e.edge_type === 'uplink') ? { to: { enabled: true, scaleFactor: 0.55 } } : undefined,
             color: { color: color, highlight: color, hover: color },
             smooth: { enabled: true, type: 'dynamic' }
@@ -1100,6 +1276,55 @@ include 'includes/header.php';
             inspActionsEl.innerHTML = `
                 <a href="${escapeHtml(meta.url)}" class="btn btn-primary" style="justify-content:center;font-size:0.8rem;">Open Subnet Details</a>
             `;
+        } else if (meta.kind === 'device') {
+            inspKindEl.textContent = (meta.category || 'END DEVICE').toUpperCase();
+            inspTitleEl.textContent = meta.name;
+            const isDown = (meta.status === 'down');
+            const badgeColor = isDown
+                ? 'background:rgba(248,81,73,0.18);color:#f85149;border:1px solid rgba(248,81,73,0.4);'
+                : 'background:rgba(63,185,80,0.15);color:#3fb950;border:1px solid rgba(63,185,80,0.35);';
+            let html = `
+                <div class="topo-insp-row">
+                    <span class="topo-insp-label">Status</span>
+                    <span style="padding:2px 7px;border-radius:4px;font-size:0.7rem;font-weight:700;${badgeColor}">${isDown ? 'OFFLINE / DOWN' : 'ONLINE / ACTIVE'}</span>
+                </div>
+                <div class="topo-insp-row">
+                    <span class="topo-insp-label">Category</span>
+                    <span class="topo-insp-val">${escapeHtml(meta.category)}</span>
+                </div>
+                <div class="topo-insp-row">
+                    <span class="topo-insp-label">IP / Host</span>
+                    <span class="topo-insp-val">${escapeHtml(meta.ip)}</span>
+                </div>
+            `;
+            if (meta.port_label) {
+                html += `
+                    <div class="topo-insp-row">
+                        <span class="topo-insp-label">Connected Port</span>
+                        <span class="topo-insp-val">${escapeHtml(meta.port_label)}</span>
+                    </div>
+                `;
+            }
+            if (meta.mac) {
+                html += `
+                    <div class="topo-insp-row">
+                        <span class="topo-insp-label">MAC Address</span>
+                        <span class="topo-insp-val">${escapeHtml(meta.mac)}</span>
+                    </div>
+                `;
+            }
+            if (meta.vendor) {
+                html += `
+                    <div class="topo-insp-row">
+                        <span class="topo-insp-label">Vendor</span>
+                        <span class="topo-insp-val">${escapeHtml(meta.vendor)}</span>
+                    </div>
+                `;
+            }
+            inspBodyEl.innerHTML = html;
+            inspActionsEl.innerHTML = `
+                <a href="${escapeHtml(meta.url)}" class="btn btn-primary" style="justify-content:center;font-size:0.8rem;">Open Device Inventory</a>
+            `;
         } else {
             inspKindEl.textContent = 'VLAN SEGMENT';
             inspTitleEl.textContent = meta.name;
@@ -1222,6 +1447,32 @@ include 'includes/header.php';
         });
     }
 
+    const btnToggleDevices = document.getElementById('btn-toggle-devices');
+    if (btnToggleDevices) {
+        btnToggleDevices.addEventListener('click', function() {
+            showDevices = !showDevices;
+            this.classList.toggle('active', showDevices);
+
+            const nodeUpdates = [];
+            RAW_NODES.forEach(n => {
+                if (n.kind === 'device') {
+                    nodeUpdates.push({ id: n.id, hidden: !showDevices });
+                }
+            });
+            nodesDataset.update(nodeUpdates);
+
+            const edgeUpdates = [];
+            RAW_EDGES.forEach(e => {
+                if (e.edge_type === 'device_link') {
+                    edgeUpdates.push({ id: e.id, hidden: !showDevices });
+                }
+            });
+            edgesDataset.update(edgeUpdates);
+
+            setTimeout(() => network.fit({ animation: { duration: 300 } }), 100);
+        });
+    }
+
     const btnTogglePhysics = document.getElementById('btn-toggle-physics');
     if (btnTogglePhysics) {
         btnTogglePhysics.addEventListener('click', function() {
@@ -1318,6 +1569,9 @@ include 'includes/header.php';
                 if (match) {
                     if ((match.kind === 'vlan' || match.kind === 'subnet') && !showSubnets && btnToggleSubnets) {
                         btnToggleSubnets.click();
+                    }
+                    if (match.kind === 'device' && !showDevices && btnToggleDevices) {
+                        btnToggleDevices.click();
                     }
                     network.selectNodes([match.id]);
                     network.focus(match.id, {

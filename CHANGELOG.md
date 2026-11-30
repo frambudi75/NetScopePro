@@ -2,6 +2,16 @@
 
 All major functional changes, enhancements, and critical fixes are documented here.
 
+## [2.34.0] - 2026-11-30
+### Added & Enhanced
+- **End Device Support in Topology Link Manager & Network Topology Map (`topology-manager.php`, `topology.php`, `includes/db.php`)**:
+  - Extended `topology_links` schema (`source_type`, `device_name`, `device_ip`, `device_category`, `port_label`) so connections can originate from either a **Managed Switch** or an **IPAM Subnet**.
+  - Added two End Device modes in **Topology Link Manager**:
+    1. **End Device (From Inventory / Netwatch / IPAM):** Pick directly from existing Server Assets, Netwatch Monitored Hosts, or Active IPAM Devices.
+    2. **Custom End Device:** Enter custom Device Name, IP/Host, Category (`Server`, `Access Point`, `CCTV / NVR`, `Router / Firewall`, `Printer`, `Workstation`, `IoT / Other`), and optional Port/Interface label (e.g. `Gi1/0/24`, `ether2`).
+  - Automatic live status & telemetry enrichment: custom or linked end devices automatically reflect live `ONLINE` / `DOWN` status, MAC address, and vendor when their IP matches Netwatch, Server Assets, or IPAM records.
+  - Added **End Devices** layer visibility toggle in the Network Topology Map toolbar, edge port labels, and full End Device inspection in the slide-in drawer.
+
 ## [2.33.10] - 2026-11-30
 ### Added, Fixed & Enhanced
 - **Switch Poller AUTO_INCREMENT Overflow Fix (`SQLSTATE[22003]: 167 Out of range value for column 'id'`) (`cron_switch_poll.php`, `includes/db.php`)**:

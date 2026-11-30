@@ -752,11 +752,35 @@ function run_auto_migrations($db, $force = false) {
         ");
     } catch (Exception $e) {}
 
-    // 28. Auto-clean orphaned topology links where target or parent no longer exists
+    // 28. Auto-clean orphaned topology links where target or parent no longer exists & upgrade topology_links for End Devices
+    try {
+        $tl_cols = $db->query("SHOW COLUMNS FROM topology_links")->fetchAll(PDO::FETCH_COLUMN);
+        $db->exec("ALTER TABLE topology_links MODIFY COLUMN target_type VARCHAR(30) NOT NULL DEFAULT 'subnet'");
+        if (!in_array('source_type', $tl_cols)) {
+            $db->exec("ALTER TABLE topology_links ADD COLUMN source_type VARCHAR(20) NOT NULL DEFAULT 'switch' AFTER id");
+        }
+        if (!in_array('device_name', $tl_cols)) {
+            $db->exec("ALTER TABLE topology_links ADD COLUMN device_name VARCHAR(100) DEFAULT NULL AFTER target_id");
+        }
+        if (!in_array('device_ip', $tl_cols)) {
+            $db->exec("ALTER TABLE topology_links ADD COLUMN device_ip VARCHAR(45) DEFAULT NULL AFTER device_name");
+        }
+        if (!in_array('device_category', $tl_cols)) {
+            $db->exec("ALTER TABLE topology_links ADD COLUMN device_category VARCHAR(50) DEFAULT NULL AFTER device_ip");
+        }
+        if (!in_array('port_label', $tl_cols)) {
+            $db->exec("ALTER TABLE topology_links ADD COLUMN port_label VARCHAR(50) DEFAULT NULL AFTER device_category");
+        }
+    } catch (Exception $e) {}
+
     try {
         $db->exec("DELETE FROM topology_links WHERE target_type = 'subnet' AND target_id NOT IN (SELECT id FROM subnets)");
         $db->exec("DELETE FROM topology_links WHERE target_type = 'switch' AND target_id NOT IN (SELECT id FROM switches)");
-        $db->exec("DELETE FROM topology_links WHERE parent_switch_id NOT IN (SELECT id FROM switches)");
+        $db->exec("DELETE FROM topology_links WHERE target_type = 'ip_device' AND target_id NOT IN (SELECT id FROM ip_addresses)");
+        $db->exec("DELETE FROM topology_links WHERE target_type = 'server_asset' AND target_id NOT IN (SELECT id FROM server_assets)");
+        $db->exec("DELETE FROM topology_links WHERE target_type = 'netwatch' AND target_id NOT IN (SELECT id FROM netwatch)");
+        $db->exec("DELETE FROM topology_links WHERE (source_type = 'switch' OR source_type IS NULL) AND parent_switch_id NOT IN (SELECT id FROM switches)");
+        $db->exec("DELETE FROM topology_links WHERE source_type = 'subnet' AND parent_switch_id NOT IN (SELECT id FROM subnets)");
     } catch (Exception $e) {}
 
     // 28b. Upgrade high-frequency polling tables id to BIGINT UNSIGNED AUTO_INCREMENT to prevent INT(11) 2.14B overflow (Error 167)
