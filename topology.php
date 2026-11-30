@@ -56,19 +56,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['topo_action'])) {
 $page_title = "Network Topology Map";
 
 // Fetch switches with full operational telemetry
-$switches = $db->query("
-    SELECT id, name, ip_addr, parent_switch_id, status, fail_count, last_down,
-           model, uptime, cpu_usage, memory_usage, active_ports, total_ports,
-           stp_enabled, stp_protocol, loop_detected, loop_details, last_poll
-    FROM switches
-    ORDER BY name ASC
-")->fetchAll(PDO::FETCH_ASSOC);
+$switches = $db->query("SELECT * FROM switches ORDER BY name ASC")->fetchAll(PDO::FETCH_ASSOC);
 
 // Fetch subnets with VLAN info and real active host counts
 $subnets = $db->query("
     SELECT s.id, s.subnet, s.mask, s.description, s.vlan_id,
            v.number as vlan_number, v.name as vlan_name,
-           (SELECT COUNT(*) FROM ip_addresses ip WHERE ip.subnet_id = s.id AND ip.status = 'active') as active_ips
+           (SELECT COUNT(*) FROM ip_addresses ip WHERE ip.subnet_id = s.id AND ip.state IN ('active', 'reserved', 'dhcp')) as active_ips
     FROM subnets s
     LEFT JOIN vlans v ON s.vlan_id = v.id
     ORDER BY v.number ASC, s.subnet ASC
