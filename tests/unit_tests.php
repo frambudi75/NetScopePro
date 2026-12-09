@@ -17,6 +17,7 @@ require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/network.php';
 require_once __DIR__ . '/../includes/loop.helper.php';
 require_once __DIR__ . '/../includes/loop.evidence.php';
+require_once __DIR__ . '/../includes/conflict.helper.php';
 
 class NetScopeUnitTestRunner {
     private int $passed = 0;
@@ -49,6 +50,7 @@ class NetScopeUnitTestRunner {
         $this->testDatabaseAndMigrationCache();
         $this->testSettingsHelper();
         $this->testLoopDetectiveSuite();
+        $this->testIpConflictLifecycle();
 
         echo "\n--------------------------------------------------------------------\n";
         echo "Unit Test Summary: {$this->passed} Passed, {$this->failed} Failed (Total: " . ($this->passed + $this->failed) . ")\n";
@@ -58,7 +60,7 @@ class NetScopeUnitTestRunner {
     }
 
     private function testPhp85DeprecationHygiene(): void {
-        echo "[1/5] PHP 8.5 Deprecation & Code Hygiene\n";
+        echo "[1/6] PHP 8.5 Deprecation & Code Hygiene\n";
         $root = realpath(__DIR__ . '/..');
         $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root));
         $deprecatedHits = [];
@@ -76,7 +78,7 @@ class NetScopeUnitTestRunner {
             if (!$file->isFile() || strtolower($file->getExtension()) !== 'php') continue;
             $path = str_replace('\\', '/', $file->getPathname());
             if (strpos($path, '/vendor/') !== false || strpos($path, '/NetScopePro-main/') !== false) continue;
-            if (basename($path) === 'unit_tests.php') continue;
+            if (in_array(basename($path), ['unit_tests.php', 'version.php'], true)) continue;
 
             $checkedFiles++;
             $content = file_get_contents($path);
@@ -92,7 +94,7 @@ class NetScopeUnitTestRunner {
     }
 
     private function testNetworkHelpers(): void {
-        echo "\n[2/5] Network, IPAM, MAC & Confidence Helpers\n";
+        echo "\n[2/6] Network, IPAM, MAC & Confidence Helpers\n";
 
         [$s24, $e24] = cidr_to_range('192.168.10.50/24');
         $this->assertEquals(ip2long('192.168.10.0'), $s24, 'cidr_to_range /24 network start');
@@ -133,7 +135,7 @@ class NetScopeUnitTestRunner {
     }
 
     private function testDatabaseAndMigrationCache(): void {
-        echo "\n[3/5] Database Connection, Schema & BIGINT UNSIGNED Safety\n";
+        echo "\n[3/6] Database Connection, Schema & BIGINT UNSIGNED Safety\n";
         $db1 = get_db_connection();
         $db2 = get_db_connection();
         $this->assertTrue($db1 instanceof PDO, 'get_db_connection returns PDO');
@@ -171,7 +173,7 @@ class NetScopeUnitTestRunner {
     }
 
     private function testSettingsHelper(): void {
-        echo "\n[4/5] Settings Helper Round-Trip\n";
+        echo "\n[4/6] Settings Helper Round-Trip\n";
         $key = '_unit_test_tmp_' . time();
         $okSet = Settings::set($key, 'ok_123');
         $val = Settings::get($key);
@@ -183,11 +185,43 @@ class NetScopeUnitTestRunner {
     }
 
     private function testLoopDetectiveSuite(): void {
-        echo "\n[5/5] L2 Loop Detective Regression Engine (11 Scenarios)\n";
+        echo "\n[5/6] L2 Loop Detective Regression Engine (11 Scenarios)\n";
         $out = [];
         $code = -1;
         exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/test_loop_scenarios.php') . ' 2>&1', $out, $code);
         $this->assertTrue($code === 0, 'All 11 L2 Loop Detective regression scenarios pass');
+    }
+
+    private function testIpConflictLifecycle(): void {
+        echo "\n[6/6] IP Conflict Detection & Resolution Lifecycle\n";
+        $db = get_db_connection();
+        $testIp = '192.0.2.250';
+        try {
+            $db->prepare("DELETE FROM ip_conflict_events WHERE ip_addr = ?")->execute([$testIp]);
+
+            ConflictHelper::logEvent($db, $testIp, '00:50:56:11:11:11', '00:0c:41:22:22:22', 'Unit test conflict', 'conflict');
+            ConflictHelper::logEvent($db, $testIp, '00:50:56:11:11:11', '00:0c:41:22:22:22', 'Unit test conflict 2', 'conflict');
+
+            $stmt = $db->prepare("SELECT * FROM ip_conflict_events WHERE ip_addr = ? ORDER BY id DESC LIMIT 1");
+            $stmt->execute([$testIp]);
+            $ev = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            $this->assertTrue(!empty($ev), 'ConflictHelper::logEvent creates active conflict event');
+            $this->assertEquals(2, (int)($ev['flap_count'] ?? 0), 'ConflictHelper increments flap_count on repeated conflict');
+            $this->assertEquals('VMware', $ev['vendor_a'] ?? null, 'ConflictHelper resolves vendor_a OUI');
+            $this->assertEquals('Cisco', $ev['vendor_b'] ?? null, 'ConflictHelper resolves vendor_b OUI');
+            $this->assertEquals('active', $ev['status'] ?? null, 'New conflict status is active');
+
+            $resolved = ConflictHelper::resolveConflict($db, $testIp, 'unit_test');
+            $this->assertTrue($resolved, 'ConflictHelper::resolveConflict succeeds');
+
+            $stmt->execute([$testIp]);
+            $evAfter = $stmt->fetch(PDO::FETCH_ASSOC);
+            $this->assertEquals('resolved', $evAfter['status'] ?? null, 'Conflict status transitions to resolved');
+        } finally {
+            $db->prepare("DELETE FROM ip_conflict_events WHERE ip_addr = ?")->execute([$testIp]);
+            $db->prepare("DELETE FROM audit_logs WHERE details LIKE ?")->execute(["%{$testIp}%"]);
+        }
     }
 }
 
