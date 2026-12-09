@@ -3,12 +3,18 @@
  * NetScope Pro Version Information
  */
 
-if (!defined('APP_VERSION')) define('APP_VERSION', '2.34.0');
-if (!defined('APP_RELEASE_DATE')) define('APP_RELEASE_DATE', '2026-11-30');
+if (!defined('APP_VERSION')) define('APP_VERSION', '2.34.1');
+if (!defined('APP_RELEASE_DATE')) define('APP_RELEASE_DATE', '2026-12-09');
 if (!defined('GITHUB_REPO')) define('GITHUB_REPO', 'frambudi75/NetScopePro');
 if (!defined('GITHUB_URL')) define('GITHUB_URL', 'https://github.com/' . GITHUB_REPO);
 
 $versions = [
+    ['ver' => '2.34.1', 'date' => '2026-12-09', 'changes' => [
+        'Multi-Device Scalability & Parallel Netwatch Pings: Upgraded cron_netwatch.php with concurrent proc_open() ping batching (25 hosts/batch), cutting 50-host checks down to ~2s and preventing timeout stalls at 100+ devices',
+        'Transactional Switch Polling & Topology Memory Optimization: Wrapped per-switch DB writes in cron_switch_poll.php inside transactions (356 ports/sec in 50-switch load test) and scoped topology.php ip_addresses queries to linked devices only',
+        'PHP 8.5 Compatibility & Cron Hygiene: Replaced deprecated curl_close() calls with unset($ch) across 6 endpoints, fixed relative scanner_worker.php path and daily cleanup interval guard in cron_scanner.php, and added DB_PORT env support',
+        'Automated Unit & Load Simulation Test Suites: Added tests/unit_tests.php (31 checks) and tests/load_simulation_test.php (50-switch, 2,000-IPAM host, concurrent ping, and 20-request HTTP burst tests)'
+    ]],
     ['ver' => '2.34.0', 'date' => '2026-11-30', 'changes' => [
         'End Device Support in Topology Link Manager & Network Map: Connect Server Assets, Netwatch Hosts, IPAM Devices, or Custom End Devices (Server, Access Point, CCTV/NVR, Router/Firewall, Printer, Workstation) directly to any Switch or Subnet with optional port/interface labels and live status tracking',
         'End Devices Layer Toggle & Inspector Card: Added 1-click End Devices visibility toggle in Network Map toolbar, port labels on topology links, and detailed End Device inspector drawer'

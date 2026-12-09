@@ -2,6 +2,20 @@
 
 All major functional changes, enhancements, and critical fixes are documented here.
 
+## [2.34.1] - 2026-12-09
+### Added, Fixed & Enhanced
+- **Multi-Device Monitoring Scalability (`cron_netwatch.php`, `cron_switch_poll.php`, `topology.php`)**:
+  - Added concurrent `proc_open()` ICMP ping batching (`netwatch_ping_batch()`, 25 hosts per batch) in `cron_netwatch.php` so monitoring 100+ hosts (even with offline devices) finishes in seconds instead of hitting the 120s cron timeout.
+  - Wrapped per-switch port, VLAN, and history database writes in `cron_switch_poll.php` inside single SQL transactions (`beginTransaction()` / `commit()` / `rollBack()`), eliminating per-row fsync bottlenecks.
+  - Scoped `topology.php` IPAM enrichment query to only fetch `ip_addresses` actually referenced by `topology_links` instead of loading the entire IP table into memory.
+- **PHP 8.5 Hygiene & Cron Fixes (`tools.php`, `includes/updater.php`, `includes/notifications.php`, `api/report-bug.php`, `cron_scanner.php`, `includes/config.php`)**:
+  - Replaced `curl_close($ch)` (deprecated in PHP 8.5) with `unset($ch)` across all cURL clients.
+  - Fixed `cron_scanner.php` to invoke `scanner_worker.php` using absolute `__DIR__` path and enforced the 24-hour `$cleanup_interval` check before triggering `cron_cleanup.php`.
+  - Added `DB_PORT` environment variable support in `includes/config.php`.
+- **Automated Unit & Load Simulation Test Suites (`tests/unit_tests.php`, `tests/load_simulation_test.php`)**:
+  - Added `tests/unit_tests.php` (31 automated checks covering PHP 8.5 deprecation hygiene, network/IPAM/MAC/OUI helpers, DB schema & `BIGINT` anti-overflow guards, settings round-trip, and the 11-scenario L2 Loop Detective suite).
+  - Added `tests/load_simulation_test.php` (non-destructive stress test simulating 50 switches × 48 ports, 2,000 IPAM hosts, 50 concurrent pings, 15-menu HTTP smoke check, and 20-request concurrent burst load test).
+
 ## [2.34.0] - 2026-11-30
 ### Added & Enhanced
 - **End Device Support in Topology Link Manager & Network Topology Map (`topology-manager.php`, `topology.php`, `includes/db.php`)**:
