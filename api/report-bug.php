@@ -372,7 +372,7 @@ if ($webhook_url) {
 
     $response = curl_exec($ch);
     $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
+    unset($ch);
 
     if ($temp_log_file && file_exists($temp_log_file)) {
         @unlink($temp_log_file);

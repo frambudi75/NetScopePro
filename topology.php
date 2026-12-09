@@ -93,9 +93,36 @@ try {
 $ip_devices_by_id = [];
 $ip_devices_by_ip = [];
 try {
-    foreach ($db->query("SELECT id, subnet_id, ip_addr, hostname, mac_addr, vendor, os, state, last_seen FROM ip_addresses")->fetchAll(PDO::FETCH_ASSOC) as $ipd) {
-        $ip_devices_by_id[(int)$ipd['id']] = $ipd;
-        if (!empty($ipd['ip_addr'])) $ip_devices_by_ip[$ipd['ip_addr']] = $ipd;
+    // Only fetch IPAM devices actually linked or referenced by IP in topology_links
+    $linked_ip_ids = [];
+    $linked_ip_addrs = [];
+    foreach ($manual_links as $ml) {
+        if (($ml['target_type'] ?? '') === 'ip_device' && !empty($ml['target_id'])) {
+            $linked_ip_ids[] = (int)$ml['target_id'];
+        }
+        if (!empty($ml['device_ip'])) {
+            $linked_ip_addrs[] = trim((string)$ml['device_ip']);
+        }
+    }
+    $linked_ip_ids = array_values(array_unique($linked_ip_ids));
+    $linked_ip_addrs = array_values(array_unique(array_filter($linked_ip_addrs)));
+    if (!empty($linked_ip_ids) || !empty($linked_ip_addrs)) {
+        $conds = [];
+        $params = [];
+        if (!empty($linked_ip_ids)) {
+            $conds[] = "id IN (" . implode(',', array_fill(0, count($linked_ip_ids), '?')) . ")";
+            $params = array_merge($params, $linked_ip_ids);
+        }
+        if (!empty($linked_ip_addrs)) {
+            $conds[] = "ip_addr IN (" . implode(',', array_fill(0, count($linked_ip_addrs), '?')) . ")";
+            $params = array_merge($params, $linked_ip_addrs);
+        }
+        $stmt_ipd = $db->prepare("SELECT id, subnet_id, ip_addr, hostname, mac_addr, vendor, os, state, last_seen FROM ip_addresses WHERE " . implode(' OR ', $conds));
+        $stmt_ipd->execute($params);
+        foreach ($stmt_ipd->fetchAll(PDO::FETCH_ASSOC) as $ipd) {
+            $ip_devices_by_id[(int)$ipd['id']] = $ipd;
+            if (!empty($ipd['ip_addr'])) $ip_devices_by_ip[$ipd['ip_addr']] = $ipd;
+        }
     }
 } catch (Exception $e) {}
 

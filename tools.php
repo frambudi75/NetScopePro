@@ -38,7 +38,7 @@ if ((!empty($_POST) || !empty($_GET)) && !empty($target)) {
             curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
             $result = curl_exec($ch);
             $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
+            unset($ch);
             
             if ($status == 200 && !empty($result)) {
                 $output = "MAC: $mac\nVendor: $result";

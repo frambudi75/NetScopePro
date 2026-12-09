@@ -259,6 +259,11 @@ foreach ($switches as $switch) {
         // Reset per-switch STP and Loop trackers to prevent cross-switch leakage
         $stp_blocked_ports = [];
 
+        // Wrap per-switch DB writes in a single transaction to avoid per-port fsync overhead under heavy load
+        if (!$db->inTransaction()) {
+            $db->beginTransaction();
+        }
+
         // Clear existing port VLAN associations for this switch before polling
         $db->prepare("DELETE FROM switch_port_vlans WHERE switch_id = ?")->execute([$switch['id']]);
 
@@ -1513,7 +1518,13 @@ foreach ($switches as $switch) {
             break; // Found data, stop trying other tables
         }
     }
+    if ($db->inTransaction()) {
+        $db->commit();
+    }
     } catch (Exception $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
         echo "  ❌ Error polling Switch {$switch['name']}: " . $e->getMessage() . "\n";
     }
 }

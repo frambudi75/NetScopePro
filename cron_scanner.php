@@ -101,10 +101,11 @@ if (!empty($subnets)) {
             $chunk_end = min($i + $chunk_size - 1, $scan_end);
 
             // Render cross-platform command
+            $worker_script = __DIR__ . '/scanner_worker.php';
             if ($is_windows) {
-                $cmd = "start /B php scanner_worker.php " . (int)$subnet['id'] . " " . (int)$i . " " . (int)$chunk_end;
+                $cmd = "start /B php " . escapeshellarg($worker_script) . " " . (int)$subnet['id'] . " " . (int)$i . " " . (int)$chunk_end;
             } else {
-                $cmd = "php scanner_worker.php " . (int)$subnet['id'] . " " . (int)$i . " " . (int)$chunk_end . " > /dev/null 2>&1 &";
+                $cmd = "php " . escapeshellarg($worker_script) . " " . (int)$subnet['id'] . " " . (int)$i . " " . (int)$chunk_end . " > /dev/null 2>&1 &";
             }
 
             pclose(popen($cmd, "r"));
@@ -166,7 +167,7 @@ try {
     $last_cleanup = (int)Settings::get('last_db_cleanup', 0);
     $cleanup_interval = 86400; // 24 hours
 
-    if ($auto_cleanup === '1') {
+    if ($auto_cleanup === '1' && (time() - $last_cleanup) >= $cleanup_interval) {
         define('IS_CALLED_BY_SCANNER', true); // Signal that cleanup is called by scanner
         echo "Running database cleanup (triggered by scanner)...\n";
         include __DIR__ . '/cron_cleanup.php';

@@ -874,7 +874,7 @@ class NotificationHelper {
             $res = curl_exec($ch);
             $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             $err = curl_error($ch);
-            curl_close($ch);
+            unset($ch);
 
             if ($res === false || $http_code >= 400) {
                 $desc = is_string($res) ? (json_decode($res, true)['description'] ?? null) : null;
@@ -1088,7 +1088,7 @@ class NotificationHelper {
             $res = curl_exec($ch);
             $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             $err = curl_error($ch);
-            curl_close($ch);
+            unset($ch);
 
             if ($res === false || $http_code >= 400) {
                 error_log("Discord Send Error: HTTP {$http_code} | " . ($err ?: $res));
@@ -1135,7 +1135,7 @@ class NotificationHelper {
             ]);
             $res = curl_exec($ch);
             $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
+            unset($ch);
             return ($res !== false && $http_code < 400);
         }
 

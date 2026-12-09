@@ -34,7 +34,74 @@ $db = get_db_connection();
 // Fetch all targets that need checking based on interval
 $targets = $db->query("SELECT * FROM netwatch WHERE last_check IS NULL OR TIMESTAMPDIFF(SECOND, last_check, NOW()) >= ping_interval")->fetchAll();
 
+/**
+ * Execute ICMP ping across multiple hosts concurrently using proc_open()
+ * Prevents sequential timeout stalls when monitoring 100+ devices.
+ */
+function netwatch_ping_batch(array $hosts, int $concurrency = 25): array {
+    $is_win = (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN');
+    $results = [];
+    $can_proc = function_exists('proc_open');
+
+    foreach (array_chunk($hosts, $concurrency) as $chunk) {
+        $procs = [];
+        foreach ($chunk as $host) {
+            $cmd = $is_win
+                ? "ping -n 1 -w 1000 " . escapeshellarg($host) . " 2>&1"
+                : "ping -c 1 -W 1 " . escapeshellarg($host) . " 2>&1";
+
+            if ($can_proc) {
+                $spec = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+                $proc = @proc_open($cmd, $spec, $pipes);
+                if (is_resource($proc)) {
+                    fclose($pipes[0]);
+                    stream_set_blocking($pipes[1], false);
+                    stream_set_blocking($pipes[2], false);
+                    $procs[$host] = ['proc' => $proc, 'pipes' => $pipes, 'out' => ''];
+                    continue;
+                }
+            }
+
+            // Fallback to sequential exec if proc_open is unavailable
+            $output = [];
+            $code = -1;
+            exec($cmd, $output, $code);
+            $results[$host] = ['code' => $code, 'output' => implode("\n", $output)];
+        }
+
+        // Wait and collect concurrent process outputs
+        while (!empty($procs)) {
+            foreach ($procs as $host => &$p) {
+                $p['out'] .= stream_get_contents($p['pipes'][1]);
+                $p['out'] .= stream_get_contents($p['pipes'][2]);
+                $status = proc_get_status($p['proc']);
+                if (!$status['running']) {
+                    $p['out'] .= stream_get_contents($p['pipes'][1]);
+                    $p['out'] .= stream_get_contents($p['pipes'][2]);
+                    fclose($p['pipes'][1]);
+                    fclose($p['pipes'][2]);
+                    $exit = proc_close($p['proc']);
+                    $code = ($status['exitcode'] !== -1) ? $status['exitcode'] : $exit;
+                    $results[$host] = ['code' => $code, 'output' => $p['out']];
+                    unset($procs[$host]);
+                }
+            }
+            unset($p);
+            if (!empty($procs)) {
+                usleep(20000); // 20ms poll interval
+            }
+        }
+    }
+
+    return $results;
+}
+
 echo "Starting Netwatch Scan at " . date('Y-m-d H:i:s') . "\n";
+
+$unique_hosts = array_values(array_unique(array_filter(array_map(function($t) {
+    return trim($t['host']);
+}, $targets))));
+$ping_results = !empty($unique_hosts) ? netwatch_ping_batch($unique_hosts, 25) : [];
 
 foreach ($targets as $t) {
     $host = trim($t['host']);
@@ -43,20 +110,13 @@ foreach ($targets as $t) {
     $fail_count = (int)$t['fail_count'];
     $threshold = (int)$t['fail_threshold'];
 
-    // Basic Ping check
+    // Basic Ping check (from concurrent batch)
     $is_up = false;
-    $output = [];
-    $result = -1;
-    
-    // Windows-specific ping (XAMPP usually on Windows)
-    if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
-        exec("ping -n 1 -w 1000 " . escapeshellarg($host) . " 2>&1", $output, $result);
-    } else {
-        exec("ping -c 1 -W 1 " . escapeshellarg($host) . " 2>&1", $output, $result);
-    }
+    $ping_res = $ping_results[$host] ?? ['code' => -1, 'output' => ''];
+    $result = $ping_res['code'];
+    $output_str = $ping_res['output'];
 
     if ($result === 0) {
-        $output_str = implode("\n", $output);
         if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
             // Windows reply check: must have "Reply from", not "unreachable", and must contain bytes/TTL data
             if (stripos($output_str, "Reply from") !== false 
@@ -72,7 +132,6 @@ foreach ($targets as $t) {
         }
     }
 
-    $output_str = implode("\n", $output);
     $latency = 0;
     if (preg_match('/time[=<]\s*([\d.]+)\s*ms/i', $output_str, $matches)) {
         $latency = (float)$matches[1];
