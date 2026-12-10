@@ -854,6 +854,7 @@ foreach ($switches as $switch) {
         $mac_flaps = [];
 
         if ($fdb_table) {
+            $fdb_poll_ts = $db->query("SELECT NOW()")->fetchColumn();
             $discovered_count = 0;
             foreach ($fdb_table as $oid => $val) {
                 $is_alcatel_sl = false;
@@ -1034,6 +1035,18 @@ foreach ($switches as $switch) {
                     }
 
                 }
+            }
+
+            // Prune stale/ghost MACs no longer present in the switch FDB table (5-min grace period; preserves PORT: placeholders)
+            if ($discovered_count > 0 && !empty($fdb_poll_ts)) {
+                try {
+                    $pruneStmt = $db->prepare("DELETE FROM switch_port_map WHERE switch_id = ? AND mac_addr NOT LIKE 'PORT:%' AND updated_at < DATE_SUB(?, INTERVAL 5 MINUTE)");
+                    $pruneStmt->execute([$switch['id'], $fdb_poll_ts]);
+                    $pruned = $pruneStmt->rowCount();
+                    if ($pruned > 0) {
+                        echo "    Pruned {$pruned} stale/disconnected MAC entries from port map.\n";
+                    }
+                } catch (Exception $e) {}
             }
             
             // Pair-specific MAC Flapping Analysis (Filters out normal WiFi roaming & client movement)
