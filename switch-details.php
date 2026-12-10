@@ -334,7 +334,7 @@ foreach ($grouped_ports as $pname => $port) {
         'sfp_rx_power'=> $port['sfp_rx_power'] ?? null,
         'sfp_tx_power'=> $port['sfp_tx_power'] ?? null,
         'last_seen'   => $port['last_seen_on_port'] ?? null,
-        'devices'     => $port['devices'],
+        'devices'     => array_values($port['devices']),
         'dev_count'   => count($port['devices']),
         'is_sfp'      => $is_sfp
     ];
@@ -430,7 +430,7 @@ foreach ($grouped_ports as $pname => $port) {
         'sfp_rx_power'=> $port['sfp_rx_power'] ?? null,
         'sfp_tx_power'=> $port['sfp_tx_power'] ?? null,
         'last_seen'   => $port['last_seen_on_port'] ?? null,
-        'devices'     => $port['devices'],
+        'devices'     => array_values($port['devices']),
         'dev_count'   => count($port['devices']),
         'is_sfp'      => (!empty($port['sfp_vendor']) && $port['sfp_vendor'] !== '0') || !empty($port['sfp_rx_power']) || preg_match('/(sfp|fiber|optical|uplink|ten)/i', $pname)
     ];
@@ -1952,11 +1952,14 @@ window.inspectPort = function(portName) {
     const devCountBadge = document.getElementById('insp-dev-count-badge');
     const devicesContainer = document.getElementById('insp-devices-container');
     const devSearchWrap = document.getElementById('insp-dev-search-wrap');
-    
-    if (devCountBadge) devCountBadge.textContent = `${data.dev_count} Device${data.dev_count === 1 ? '' : 's'}`;
+    const devicesList = Array.isArray(data.devices) ? data.devices : Object.values(data.devices || {});
+    const devCount = devicesList.length;
+
+    if (devCountBadge) devCountBadge.textContent = `${devCount} Device${devCount === 1 ? '' : 's'}`;
 
     if (devicesContainer) {
-        if (data.dev_count === 0) {
+        devicesContainer.innerHTML = '';
+        if (devCount === 0) {
             if (devSearchWrap) devSearchWrap.style.display = 'none';
             devicesContainer.innerHTML = `
                 <div style="padding: 2rem 1rem; text-align: center; color: var(--text-muted); background: var(--surface); border-radius: 6px; border: 1px dashed var(--border);">
@@ -1965,9 +1968,9 @@ window.inspectPort = function(portName) {
                     <div style="font-size: 0.75rem; opacity: 0.7; margin-top: 2px;">No MAC table records active on this interface.</div>
                 </div>
             `;
-        } else if (data.dev_count === 1) {
+        } else if (devCount === 1) {
             if (devSearchWrap) devSearchWrap.style.display = 'none';
-            const dev = data.devices[0];
+            const dev = devicesList[0];
             devicesContainer.innerHTML = `
                 <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; display: flex; flex-direction: column; gap: 0.6rem;">
                     <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem;">
@@ -2008,7 +2011,7 @@ window.inspectPort = function(portName) {
             if (devSearchWrap) devSearchWrap.style.display = 'block';
             const searchInput = devSearchWrap ? devSearchWrap.querySelector('input') : null;
             if (searchInput) searchInput.value = '';
-            window._inspFilteredDevices = data.devices;
+            window._inspFilteredDevices = devicesList;
             window._inspRenderLimit = 100;
             renderInspectorDeviceRows(devicesContainer);
         }
@@ -2068,7 +2071,7 @@ function renderInspectorDeviceRows(devicesContainer) {
         <div style="max-height: 280px; overflow-y: auto; overflow-x: auto; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--surface);">
             <table style="width:100%; border-collapse:collapse; font-size:0.8rem;" id="insp-devices-table">
                 <thead>
-                    <tr style="background:rgba(0,0,0,0.3); position:sticky; top:0; z-index:2; border-bottom:1px solid var(--border); text-align:left;">
+                    <tr style="background:#0d1117; position:sticky; top:0; z-index:2; border-bottom:1px solid var(--border); text-align:left;">
                         <th style="padding:6px 10px; color:var(--text-muted); font-size:0.72rem;">MAC Address</th>
                         <th style="padding:6px 10px; color:var(--text-muted); font-size:0.72rem;">IP Address</th>
                         <th style="padding:6px 10px; color:var(--text-muted); font-size:0.72rem;">Hostname</th>
@@ -2096,11 +2099,12 @@ window.filterInspectorDevices = function(input) {
     const data = FACEPLATE_PORTS[currentInspectorPort];
     const devicesContainer = document.getElementById('insp-devices-container');
     if (!data || !devicesContainer) return;
+    const devicesList = Array.isArray(data.devices) ? data.devices : Object.values(data.devices || {});
 
     if (!q) {
-        window._inspFilteredDevices = data.devices;
+        window._inspFilteredDevices = devicesList;
     } else {
-        window._inspFilteredDevices = data.devices.filter(dev =>
+        window._inspFilteredDevices = devicesList.filter(dev =>
             (dev.mac_addr && dev.mac_addr.toLowerCase().includes(q)) ||
             (dev.ip_addr && dev.ip_addr.toLowerCase().includes(q)) ||
             (dev.hostname && dev.hostname.toLowerCase().includes(q)) ||
