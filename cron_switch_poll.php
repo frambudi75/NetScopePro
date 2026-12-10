@@ -41,7 +41,12 @@ if (!$is_cli) {
 }
 
 if (!$is_cli) {
-    ob_start();
+    header('X-Accel-Buffering: no');
+    header('Cache-Control: no-cache');
+    while (ob_get_level() > 0) {
+        @ob_end_flush();
+    }
+    ob_implicit_flush(true);
 ?>
 <!DOCTYPE html>
 <html>
@@ -68,10 +73,17 @@ if (!$is_cli) {
         </div>
         <div class="terminal-body" id="console">
 <?php
+    @flush();
 } // end if (!$is_cli)
 
+@ini_set('max_execution_time', '0');
 set_time_limit(0);
-putenv("MIBDIRS=C:/xampp/php/extras/mibs");
+if (!$is_cli) {
+    ignore_user_abort(true);
+}
+if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
+    putenv("MIBDIRS=C:/xampp/php/extras/mibs");
+}
 
 if (!extension_loaded('snmp')) {
     die("PHP SNMP extension is not loaded. Please enable it in php.ini.");
@@ -211,6 +223,7 @@ function normalize_port_name($raw_name, $bridge_port, $ifindex, $vendor) {
 foreach ($switches as $switch) {
     try {
         echo "Polling Switch: {$switch['name']} ({$switch['ip_addr']})...\n";
+        if (!$is_cli) { @flush(); }
         $ip = $switch['ip_addr'];
         $community = $switch['community'];
         
@@ -1527,6 +1540,7 @@ foreach ($switches as $switch) {
         }
         echo "  ❌ Error polling Switch {$switch['name']}: " . $e->getMessage() . "\n";
     }
+    if (!$is_cli) { @flush(); }
 }
 if (!$is_cli) {
 ?>
@@ -1552,5 +1566,4 @@ if (!$is_cli) {
 </body>
 </html>
 <?php
-ob_end_flush();
 } // end if (!$is_cli)
