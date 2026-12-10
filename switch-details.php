@@ -2004,60 +2004,111 @@ window.inspectPort = function(portName) {
                 </div>
             `;
         } else {
-            // Multiple devices
+            // Multiple devices: render in lightweight chunks (100 rows at a time) so huge uplinks never freeze the browser
             if (devSearchWrap) devSearchWrap.style.display = 'block';
-            let tableRows = '';
-            data.devices.forEach((dev) => {
-                tableRows += `
-                    <tr class="insp-dev-row" style="border-bottom:1px solid rgba(255,255,255,0.04);">
-                        <td style="padding:6px 10px; font-family:'JetBrains Mono',monospace; font-size:0.78rem; font-weight:600; color:var(--text);">
-                            ${escapeHtml(dev.mac_addr)}
-                        </td>
-                        <td style="padding:6px 10px;">
-                            ${dev.ip_addr ? `<a href="javascript:void(0)" onclick="openIpIntelligence('${escapeHtml(dev.ip_addr)}')" style="color:var(--primary);text-decoration:none;font-weight:700;border-bottom:1px dashed var(--primary);cursor:pointer;">${escapeHtml(dev.ip_addr)}</a>` : '<span style="opacity:0.35;font-size:0.7rem;">Not in IPAM</span>'}
-                        </td>
-                        <td style="padding:6px 10px; font-size:0.75rem; color:var(--text);">
-                            ${escapeHtml(dev.hostname || '-')}
-                        </td>
-                        <td style="padding:6px 10px; font-size:0.72rem; color:var(--text-muted);">
-                            ${escapeHtml(dev.vendor || '-')}
-                        </td>
-                        <td style="padding:6px 10px; text-align:right; font-size:0.72rem; color:var(--text-muted);">
-                            ${dev.last_seen_on_port ? formatTimestamp(dev.last_seen_on_port) : '-'}
-                        </td>
-                    </tr>
-                `;
-            });
-
-            devicesContainer.innerHTML = `
-                <div style="max-height: 250px; overflow-y: auto; overflow-x: auto; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--surface);">
-                    <table style="width:100%; border-collapse:collapse; font-size:0.8rem;" id="insp-devices-table">
-                        <thead>
-                            <tr style="background:rgba(0,0,0,0.3); position:sticky; top:0; z-index:2; border-bottom:1px solid var(--border); text-align:left;">
-                                <th style="padding:6px 10px; color:var(--text-muted); font-size:0.72rem;">MAC Address</th>
-                                <th style="padding:6px 10px; color:var(--text-muted); font-size:0.72rem;">IP Address</th>
-                                <th style="padding:6px 10px; color:var(--text-muted); font-size:0.72rem;">Hostname</th>
-                                <th style="padding:6px 10px; color:var(--text-muted); font-size:0.72rem;">Vendor</th>
-                                <th style="padding:6px 10px; color:var(--text-muted); font-size:0.72rem; text-align:right;">Last Seen</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${tableRows}
-                        </tbody>
-                    </table>
-                </div>
-            `;
+            const searchInput = devSearchWrap ? devSearchWrap.querySelector('input') : null;
+            if (searchInput) searchInput.value = '';
+            window._inspFilteredDevices = data.devices;
+            window._inspRenderLimit = 100;
+            renderInspectorDeviceRows(devicesContainer);
         }
     }
 
     if (window.lucide) lucide.createIcons();
 };
 
+function renderInspectorDeviceRows(devicesContainer) {
+    const list = window._inspFilteredDevices || [];
+    const limit = window._inspRenderLimit || 100;
+    const slice = list.slice(0, limit);
+
+    if (list.length === 0) {
+        devicesContainer.innerHTML = `
+            <div style="padding: 1.5rem 1rem; text-align: center; color: var(--text-muted); background: var(--surface); border-radius: 6px; border: 1px dashed var(--border); font-size: 0.8rem;">
+                No matching MAC, IP, or Hostname on this port.
+            </div>
+        `;
+        return;
+    }
+
+    let tableRows = '';
+    for (let i = 0; i < slice.length; i++) {
+        const dev = slice[i];
+        tableRows += `
+            <tr class="insp-dev-row" style="border-bottom:1px solid rgba(255,255,255,0.04);">
+                <td style="padding:6px 10px; font-family:'JetBrains Mono',monospace; font-size:0.78rem; font-weight:600; color:var(--text);">
+                    ${escapeHtml(dev.mac_addr)}
+                </td>
+                <td style="padding:6px 10px;">
+                    ${dev.ip_addr ? `<a href="javascript:void(0)" onclick="openIpIntelligence('${escapeHtml(dev.ip_addr)}')" style="color:var(--primary);text-decoration:none;font-weight:700;border-bottom:1px dashed var(--primary);cursor:pointer;">${escapeHtml(dev.ip_addr)}</a>` : '<span style="opacity:0.35;font-size:0.7rem;">Not in IPAM</span>'}
+                </td>
+                <td style="padding:6px 10px; font-size:0.75rem; color:var(--text);">
+                    ${escapeHtml(dev.hostname || '-')}
+                </td>
+                <td style="padding:6px 10px; font-size:0.72rem; color:var(--text-muted);">
+                    ${escapeHtml(dev.vendor || '-')}
+                </td>
+                <td style="padding:6px 10px; text-align:right; font-size:0.72rem; color:var(--text-muted);">
+                    ${dev.last_seen_on_port ? formatTimestamp(dev.last_seen_on_port) : '-'}
+                </td>
+            </tr>
+        `;
+    }
+
+    const remaining = list.length - slice.length;
+    const moreBtn = remaining > 0
+        ? `<div style="padding:8px; text-align:center; border-top:1px solid var(--border); background:rgba(0,0,0,0.2);">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="loadMoreInspectorDevices()" style="font-size:0.75rem; padding:4px 12px;">
+                    Show 100 more (${remaining} remaining)
+                </button>
+           </div>`
+        : '';
+
+    devicesContainer.innerHTML = `
+        <div style="max-height: 280px; overflow-y: auto; overflow-x: auto; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--surface);">
+            <table style="width:100%; border-collapse:collapse; font-size:0.8rem;" id="insp-devices-table">
+                <thead>
+                    <tr style="background:rgba(0,0,0,0.3); position:sticky; top:0; z-index:2; border-bottom:1px solid var(--border); text-align:left;">
+                        <th style="padding:6px 10px; color:var(--text-muted); font-size:0.72rem;">MAC Address</th>
+                        <th style="padding:6px 10px; color:var(--text-muted); font-size:0.72rem;">IP Address</th>
+                        <th style="padding:6px 10px; color:var(--text-muted); font-size:0.72rem;">Hostname</th>
+                        <th style="padding:6px 10px; color:var(--text-muted); font-size:0.72rem;">Vendor</th>
+                        <th style="padding:6px 10px; color:var(--text-muted); font-size:0.72rem; text-align:right;">Last Seen</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${tableRows}
+                </tbody>
+            </table>
+            ${moreBtn}
+        </div>
+    `;
+}
+
+window.loadMoreInspectorDevices = function() {
+    window._inspRenderLimit = (window._inspRenderLimit || 100) + 100;
+    const devicesContainer = document.getElementById('insp-devices-container');
+    if (devicesContainer) renderInspectorDeviceRows(devicesContainer);
+};
+
 window.filterInspectorDevices = function(input) {
     const q = input.value.toLowerCase().trim();
-    document.querySelectorAll('.insp-dev-row').forEach(row => {
-        row.style.display = (!q || row.textContent.toLowerCase().includes(q)) ? '' : 'none';
-    });
+    const data = FACEPLATE_PORTS[currentInspectorPort];
+    const devicesContainer = document.getElementById('insp-devices-container');
+    if (!data || !devicesContainer) return;
+
+    if (!q) {
+        window._inspFilteredDevices = data.devices;
+    } else {
+        window._inspFilteredDevices = data.devices.filter(dev =>
+            (dev.mac_addr && dev.mac_addr.toLowerCase().includes(q)) ||
+            (dev.ip_addr && dev.ip_addr.toLowerCase().includes(q)) ||
+            (dev.hostname && dev.hostname.toLowerCase().includes(q)) ||
+            (dev.vendor && dev.vendor.toLowerCase().includes(q))
+        );
+    }
+    window._inspRenderLimit = 100;
+    renderInspectorDeviceRows(devicesContainer);
 };
 
 document.addEventListener('DOMContentLoaded', function() {
