@@ -2,6 +2,18 @@
 
 All major functional changes, enhancements, and critical fixes are documented here.
 
+## [2.34.2] - 2026-12-10
+### Fixed & Enhanced
+- **Live Output Streaming for Web Sync All Switches (`cron_switch_poll.php`)**:
+  - Root cause resolved: `ob_start()` buffered all terminal output until the very end of the script, causing Apache/proxy 500/504 timeouts when polling large switch inventories from the browser.
+  - Switched web execution to real-time streaming (`ob_implicit_flush(true)`, `X-Accel-Buffering: no`, per-switch `@flush()`, and `ignore_user_abort(true)`), keeping HTTP connections alive with instant terminal feedback.
+- **Accurate Real-Time Connected Hosts & Ghost MAC Pruning (`cron_switch_poll.php`)**:
+  - Added automatic cleanup of stale/disconnected MAC entries (`updated_at < DATE_SUB(?, INTERVAL 5 MINUTE)`) right after each successful switch FDB poll while preserving `PORT:` placeholders for idle ports.
+- **Faceplate Inspector Performance & Rendering Fixes (`switch-details.php`)**:
+  - Paginated Connected Hosts in the Faceplate Inspector to 100 rows per chunk with a **Show 100 more** button and instant in-memory JS filtering, eliminating browser freezes on uplink ports with thousands of MAC entries.
+  - Normalized `$port['devices']` with `array_values()` + JS `Array.isArray` fallback and cleared `insp-devices-container` on every port switch so single-device ports never retain the previous port's table.
+  - Made the sticky `<thead>` background solid (`#0d1117`) so scrolled rows no longer bleed through column headers.
+
 ## [2.34.1] - 2026-12-09
 ### Added, Fixed & Enhanced
 - **Multi-Device Monitoring Scalability (`cron_netwatch.php`, `cron_switch_poll.php`, `topology.php`)**:

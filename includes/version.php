@@ -3,12 +3,18 @@
  * NetScope Pro Version Information
  */
 
-if (!defined('APP_VERSION')) define('APP_VERSION', '2.34.1');
-if (!defined('APP_RELEASE_DATE')) define('APP_RELEASE_DATE', '2026-12-09');
+if (!defined('APP_VERSION')) define('APP_VERSION', '2.34.2');
+if (!defined('APP_RELEASE_DATE')) define('APP_RELEASE_DATE', '2026-12-10');
 if (!defined('GITHUB_REPO')) define('GITHUB_REPO', 'frambudi75/NetScopePro');
 if (!defined('GITHUB_URL')) define('GITHUB_URL', 'https://github.com/' . GITHUB_REPO);
 
 $versions = [
+    ['ver' => '2.34.2', 'date' => '2026-12-10', 'changes' => [
+        'Live Streaming Sync All Switches: Replaced output buffering in cron_switch_poll.php with real-time ob_implicit_flush streaming and X-Accel-Buffering: no, eliminating 500/504 timeouts when polling many switches from the web UI',
+        'Zero Ghost MACs in Connected Hosts: Added automatic stale-MAC pruning in cron_switch_poll.php (5-minute grace window after successful FDB poll) so disconnected or moved devices no longer accumulate across months',
+        'High-Speed Faceplate Inspector Pagination: Added 100-row chunked rendering with Show 100 more button and instant in-memory JS filtering in switch-details.php to prevent UI freezes on busy uplink ports',
+        'Inspector Array Normalization & Sticky Header Fix: Normalized devices arrays with array_values(), cleared container before each port switch, and made sticky table headers opaque (#0d1117)'
+    ]],
     ['ver' => '2.34.1', 'date' => '2026-12-09', 'changes' => [
         'Multi-Device Scalability & Parallel Netwatch Pings: Upgraded cron_netwatch.php with concurrent proc_open() ping batching (25 hosts/batch), cutting 50-host checks down to ~2s and preventing timeout stalls at 100+ devices',
         'Transactional Switch Polling & Topology Memory Optimization: Wrapped per-switch DB writes in cron_switch_poll.php inside transactions (356 ports/sec in 50-switch load test) and scoped topology.php ip_addresses queries to linked devices only',
