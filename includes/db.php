@@ -692,6 +692,25 @@ function run_auto_migrations($db, $force = false) {
             INDEX(switch_id, port_name),
             INDEX(recorded_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;");
+
+        $db->exec("CREATE TABLE IF NOT EXISTS switch_port_daily_stats (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            switch_id INT(11) NOT NULL,
+            port_name VARCHAR(100) NOT NULL,
+            stat_date DATE NOT NULL,
+            sample_count INT(11) NOT NULL DEFAULT 0,
+            avg_rx_bps BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            avg_tx_bps BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            peak_rx_bps BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            peak_tx_bps BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            total_rx_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            total_tx_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_switch_port_date (switch_id, port_name, stat_date),
+            KEY idx_stat_date (stat_date),
+            CONSTRAINT fk_daily_stats_switch FOREIGN KEY (switch_id) REFERENCES switches(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
     } catch (Exception $e) {}
 
     // 24. Auto-heal any misaligned or ghost IP records across subnets
@@ -793,6 +812,29 @@ function run_auto_migrations($db, $force = false) {
             $db->exec("ALTER TABLE `{$tbl}` MODIFY COLUMN `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT");
         } catch (Exception $e) {}
     }
+
+    // 28c. Backfill switch_port_daily_stats from existing switch_port_history (one-time safe rollup)
+    try {
+        $db->exec("
+            INSERT IGNORE INTO switch_port_daily_stats
+                (switch_id, port_name, stat_date, sample_count, avg_rx_bps, avg_tx_bps, peak_rx_bps, peak_tx_bps, total_rx_bytes, total_tx_bytes)
+            SELECT
+                switch_id,
+                port_name,
+                DATE(recorded_at) as stat_date,
+                COUNT(*) as sample_count,
+                ROUND(AVG(GREATEST(0, rx_bps))) as avg_rx_bps,
+                ROUND(AVG(GREATEST(0, tx_bps))) as avg_tx_bps,
+                MAX(GREATEST(0, rx_bps)) as peak_rx_bps,
+                MAX(GREATEST(0, tx_bps)) as peak_tx_bps,
+                ROUND(SUM(GREATEST(0, rx_bps)) * 60 / 8) as total_rx_bytes,
+                ROUND(SUM(GREATEST(0, tx_bps)) * 60 / 8) as total_tx_bytes
+            FROM switch_port_history
+            WHERE switch_id IS NOT NULL AND port_name IS NOT NULL
+              AND switch_id IN (SELECT id FROM switches)
+            GROUP BY switch_id, port_name, DATE(recorded_at)
+        ");
+    } catch (Exception $e) {}
 
     // 29. Record schema version to skip future DDL runs for this version
     try {

@@ -1702,24 +1702,34 @@ include 'includes/header.php';
                     <i data-lucide="activity" style="color: #38bdf8; width: 18px; height: 18px;"></i>
                     Port Traffic Bandwidth: <span id="selected-port-name" style="color: #38bdf8;">—</span>
                 </h3>
-                <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">
+                <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;" id="port-traffic-subtitle">
                     Visualisasi throughput counter SNMP 64-bit real-time
                 </div>
             </div>
             
-            <div style="display: flex; align-items: center; gap: 0.75rem;">
+            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
                 <div style="display: flex; gap: 4px;" id="port-traffic-range-btns">
-                    <?php foreach ([1, 6, 24, 48] as $th): ?>
+                    <?php foreach ([1 => '1h', 6 => '6h', 24 => '24h', 48 => '48h', 168 => '7d', 720 => '30d'] as $th => $tlbl): ?>
                     <button type="button" onclick="changePortTrafficHours(<?php echo $th; ?>)"
                             id="btn-port-h<?php echo $th; ?>"
                             class="btn btn-secondary"
-                            style="padding: 3px 10px; font-size: 0.75rem; min-width: 45px; justify-content: center;
+                            style="padding: 3px 9px; font-size: 0.75rem; min-width: 42px; justify-content: center;
                                    background: <?php echo $th == 6 ? 'var(--primary)' : 'var(--surface-light)'; ?>;
                                    color: <?php echo $th == 6 ? '#fff' : 'var(--text-muted)'; ?>;">
-                        <?php echo $th; ?>h
+                        <?php echo $tlbl; ?>
                     </button>
                     <?php endforeach; ?>
                 </div>
+                <input type="month" id="port-traffic-month" class="input-control" value="<?php echo date('Y-m'); ?>" onchange="changePortTrafficMonth(this.value)" title="Laporan Bulanan" style="padding: 3px 8px; font-size: 0.75rem; width: auto; height: 28px;">
+                <select id="port-traffic-year" class="input-control" onchange="changePortTrafficYear(this.value)" title="Laporan Tahunan" style="padding: 3px 8px; font-size: 0.75rem; width: auto; height: 28px;">
+                    <option value="">Tahunan...</option>
+                    <?php for ($yr = (int)date('Y'); $yr >= (int)date('Y') - 3; $yr--): ?>
+                        <option value="<?php echo $yr; ?>"><?php echo $yr; ?></option>
+                    <?php endfor; ?>
+                </select>
+                <button type="button" onclick="exportPortTrafficCsv()" class="btn btn-secondary" style="padding: 4px 10px; font-size: 0.75rem;" title="Download Laporan CSV">
+                    <i data-lucide="download" style="width: 13px; height: 13px;"></i> CSV
+                </button>
                 <button type="button" onclick="closePortTraffic()" class="btn btn-secondary" style="padding: 4px 8px; font-size: 0.75rem;" title="Tutup Grafik">
                     <i data-lucide="x" style="width: 14px; height: 14px;"></i>
                 </button>
@@ -1747,6 +1757,10 @@ include 'includes/header.php';
             <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem; text-align: center;">
                 <div style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Avg In / Out</div>
                 <div style="font-size: 1rem; font-weight: 700; color: var(--text); margin-top: 5px;" id="metric-avg-rxtx">—</div>
+            </div>
+            <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem; text-align: center;">
+                <div style="font-size: 0.7rem; color: #10b981; font-weight: 700; text-transform: uppercase;">Total Volume (In / Out)</div>
+                <div style="font-size: 0.92rem; font-weight: 700; color: #10b981; margin-top: 5px;" id="metric-total-vol">—</div>
             </div>
         </div>
 
@@ -2379,9 +2393,56 @@ document.getElementById('portSearch')?.addEventListener('input', function() {
         });
     };
 
+    let currentPortMode = 'hours';
+    let currentPortMonth = '';
+    let currentPortYear = '';
+
+    window.changePortTrafficHours = function(hours) {
+        currentPortMode = 'hours';
+        currentPortMonth = '';
+        currentPortYear = '';
+        const yrSel = document.getElementById('port-traffic-year');
+        if (yrSel) yrSel.value = '';
+        if (currentSelectedPort) {
+            selectPort(currentSelectedPort, hours);
+        }
+    };
+
+    window.changePortTrafficMonth = function(monthVal) {
+        if (!monthVal || !currentSelectedPort) return;
+        currentPortMode = 'month';
+        currentPortMonth = monthVal;
+        currentPortYear = '';
+        const yrSel = document.getElementById('port-traffic-year');
+        if (yrSel) yrSel.value = '';
+        selectPort(currentSelectedPort);
+    };
+
+    window.changePortTrafficYear = function(yearVal) {
+        if (!yearVal || !currentSelectedPort) return;
+        currentPortMode = 'year';
+        currentPortYear = yearVal;
+        currentPortMonth = '';
+        selectPort(currentSelectedPort);
+    };
+
+    window.exportPortTrafficCsv = function() {
+        if (!currentSelectedPort) return;
+        let url = `api/port-history?id=${SWITCH_ID}&port=${encodeURIComponent(currentSelectedPort)}&export=csv`;
+        if (currentPortMode === 'month' && currentPortMonth) {
+            url += `&month=${encodeURIComponent(currentPortMonth)}`;
+        } else if (currentPortMode === 'year' && currentPortYear) {
+            url += `&year=${encodeURIComponent(currentPortYear)}`;
+        } else {
+            url += `&hours=${currentPortHours}`;
+        }
+        window.location.href = url;
+    };
+
     window.selectPort = function(portName, hours = null) {
         currentSelectedPort = portName;
         if (hours !== null) {
+            currentPortMode = 'hours';
             currentPortHours = hours;
         }
 
@@ -2389,11 +2450,12 @@ document.getElementById('portSearch')?.addEventListener('input', function() {
         document.getElementById('selected-port-name').textContent = portName;
 
         // Update active hour button
-        [1, 6, 24, 48].forEach(h => {
+        [1, 6, 24, 48, 168, 720].forEach(h => {
             const btn = document.getElementById('btn-port-h' + h);
             if (!btn) return;
-            btn.style.background = (h === currentPortHours) ? 'var(--primary)' : 'var(--surface-light)';
-            btn.style.color      = (h === currentPortHours) ? '#fff' : 'var(--text-muted)';
+            const isAct = (currentPortMode === 'hours' && h === currentPortHours);
+            btn.style.background = isAct ? 'var(--primary)' : 'var(--surface-light)';
+            btn.style.color      = isAct ? '#fff' : 'var(--text-muted)';
         });
         
         // Highlight row
@@ -2401,23 +2463,49 @@ document.getElementById('portSearch')?.addEventListener('input', function() {
             r.style.background = r.getAttribute('data-port-name') === portName ? 'rgba(56, 189, 248, 0.08)' : '';
         });
 
-        safeFetch(`api/port-history?id=${SWITCH_ID}&port=${encodeURIComponent(portName)}&hours=${currentPortHours}`)
+        let apiUrl = `api/port-history?id=${SWITCH_ID}&port=${encodeURIComponent(portName)}`;
+        if (currentPortMode === 'month' && currentPortMonth) {
+            apiUrl += `&month=${encodeURIComponent(currentPortMonth)}`;
+        } else if (currentPortMode === 'year' && currentPortYear) {
+            apiUrl += `&year=${encodeURIComponent(currentPortYear)}`;
+        } else {
+            apiUrl += `&hours=${currentPortHours}`;
+        }
+
+        safeFetch(apiUrl)
             .then(d => {
                 const ctx = document.getElementById('portTrafficChart').getContext('2d');
+                const subEl = document.getElementById('port-traffic-subtitle');
+                if (subEl) {
+                    if (d.mode === 'month') {
+                        subEl.textContent = `Laporan penggunaan trafik bulanan (${d.period_label})`;
+                    } else if (d.mode === 'year') {
+                        subEl.textContent = `Laporan rekap trafik tahunan (${d.period_label})`;
+                    } else {
+                        subEl.textContent = 'Visualisasi throughput counter SNMP 64-bit real-time';
+                    }
+                }
                 
                 // Update KPI metrics
+                const volEl = document.getElementById('metric-total-vol');
                 if (d.stats) {
                     document.getElementById('metric-cur-rx').textContent = d.stats.current_rx + ' Mbps';
                     document.getElementById('metric-cur-tx').textContent = d.stats.current_tx + ' Mbps';
                     document.getElementById('metric-peak-rx').textContent = d.stats.peak_rx + ' Mbps';
                     document.getElementById('metric-peak-tx').textContent = d.stats.peak_tx + ' Mbps';
                     document.getElementById('metric-avg-rxtx').textContent = d.stats.avg_rx + ' / ' + d.stats.avg_tx + ' Mbps';
+                    if (volEl) {
+                        volEl.textContent = (d.stats.total_rx_human && d.stats.total_rx_human !== '0 B')
+                            ? (d.stats.total_rx_human + ' / ' + d.stats.total_tx_human)
+                            : 'N/A (7d+/Bulan)';
+                    }
                 } else {
                     document.getElementById('metric-cur-rx').textContent = '—';
                     document.getElementById('metric-cur-tx').textContent = '—';
                     document.getElementById('metric-peak-rx').textContent = '—';
                     document.getElementById('metric-peak-tx').textContent = '—';
                     document.getElementById('metric-avg-rxtx').textContent = '—';
+                    if (volEl) volEl.textContent = '—';
                 }
 
                 if (trafficChart) {

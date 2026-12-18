@@ -3,12 +3,16 @@
  * NetScope Pro Version Information
  */
 
-if (!defined('APP_VERSION')) define('APP_VERSION', '2.34.2');
-if (!defined('APP_RELEASE_DATE')) define('APP_RELEASE_DATE', '2026-12-10');
+if (!defined('APP_VERSION')) define('APP_VERSION', '2.35.0');
+if (!defined('APP_RELEASE_DATE')) define('APP_RELEASE_DATE', '2026-12-18');
 if (!defined('GITHUB_REPO')) define('GITHUB_REPO', 'frambudi75/NetScopePro');
 if (!defined('GITHUB_URL')) define('GITHUB_URL', 'https://github.com/' . GITHUB_REPO);
 
 $versions = [
+    ['ver' => '2.35.0', 'date' => '2026-12-18', 'changes' => [
+        'Monthly & Yearly Port Traffic History & Reporting: Added switch_port_daily_stats permanent daily rollup table with automatic backfill from existing history so multi-year monthly/yearly reports load instantaneously without DB bloat',
+        '7d / 30d, Month & Year Selectors + CSV Export: Added 7d, 30d, Month picker, Year selector, Total Transfer Volume (GB/TB) KPI card, and 1-click CSV report export to Port Traffic Bandwidth in switch-details.php'
+    ]],
     ['ver' => '2.34.2', 'date' => '2026-12-10', 'changes' => [
         'Live Streaming Sync All Switches: Replaced output buffering in cron_switch_poll.php with real-time ob_implicit_flush streaming and X-Accel-Buffering: no, eliminating 500/504 timeouts when polling many switches from the web UI',
         'Zero Ghost MACs in Connected Hosts: Added automatic stale-MAC pruning in cron_switch_poll.php (5-minute grace window after successful FDB poll) so disconnected or moved devices no longer accumulate across months',

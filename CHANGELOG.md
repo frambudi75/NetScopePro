@@ -2,6 +2,14 @@
 
 All major functional changes, enhancements, and critical fixes are documented here.
 
+## [2.35.0] - 2026-12-18
+### Added & Enhanced
+- **Monthly & Yearly Port Traffic History & Reporting (`includes/db.php`, `cron_switch_poll.php`, `api/port-history.php`, `switch-details.php`)**:
+  - Added permanent daily rollup table `switch_port_daily_stats` (storing `avg_rx_bps`, `avg_tx_bps`, `peak_rx_bps`, `peak_tx_bps`, `total_rx_bytes`, `total_tx_bytes`, `sample_count`) with one-time automatic backfill from existing `switch_port_history` records.
+  - Updated `cron_switch_poll.php` to atomically update daily stats on every poll cycle so historical monthly and yearly usage remains intact even after `cron_cleanup.php` purges 30-day raw per-minute samples.
+  - Upgraded `api/port-history.php` with hourly downsampling for `7d`/`30d`, `month=YYYY-MM` daily report mode, `year=YYYY` 12-month aggregation mode, human-readable total transfer volume (`GB`/`TB`), and `export=csv` report download.
+  - Added `7d`, `30d`, Month picker, Year selector, **Total Volume (In / Out)** KPI card, and **CSV** export button to the Port Traffic Bandwidth chart in `switch-details.php`.
+
 ## [2.34.2] - 2026-12-10
 ### Fixed & Enhanced
 - **Live Output Streaming for Web Sync All Switches (`cron_switch_poll.php`)**:

@@ -1444,9 +1444,35 @@ foreach ($switches as $switch) {
                         $rx_bps = ($delta_in * 8) / $time_diff;
                         $tx_bps = ($delta_out * 8) / $time_diff;
 
-                        // Store history
+                        // Store raw history
                         $db->prepare("INSERT INTO switch_port_history (switch_id, port_name, rx_bps, tx_bps) VALUES (?, ?, ?, ?)")
                            ->execute([$switch['id'], $name, (int)$rx_bps, (int)$tx_bps]);
+
+                        // Update permanent daily summary (for monthly/yearly reports without DB bloat)
+                        if ($time_diff <= 86400) {
+                            $db->prepare("
+                                INSERT INTO switch_port_daily_stats
+                                    (switch_id, port_name, stat_date, sample_count, avg_rx_bps, avg_tx_bps, peak_rx_bps, peak_tx_bps, total_rx_bytes, total_tx_bytes)
+                                VALUES (?, ?, CURDATE(), 1, ?, ?, ?, ?, ?, ?)
+                                ON DUPLICATE KEY UPDATE
+                                    avg_rx_bps = ROUND(((avg_rx_bps * sample_count) + VALUES(avg_rx_bps)) / (sample_count + 1)),
+                                    avg_tx_bps = ROUND(((avg_tx_bps * sample_count) + VALUES(avg_tx_bps)) / (sample_count + 1)),
+                                    peak_rx_bps = GREATEST(peak_rx_bps, VALUES(peak_rx_bps)),
+                                    peak_tx_bps = GREATEST(peak_tx_bps, VALUES(peak_tx_bps)),
+                                    total_rx_bytes = total_rx_bytes + VALUES(total_rx_bytes),
+                                    total_tx_bytes = total_tx_bytes + VALUES(total_tx_bytes),
+                                    sample_count = sample_count + 1
+                            ")->execute([
+                                $switch['id'],
+                                $name,
+                                (int)$rx_bps,
+                                (int)$tx_bps,
+                                (int)$rx_bps,
+                                (int)$tx_bps,
+                                (int)round($delta_in),
+                                (int)round($delta_out)
+                            ]);
+                        }
                     }
                 }
 
