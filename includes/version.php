@@ -3,12 +3,16 @@
  * NetScope Pro Version Information
  */
 
-if (!defined('APP_VERSION')) define('APP_VERSION', '2.35.0');
+if (!defined('APP_VERSION')) define('APP_VERSION', '2.35.1');
 if (!defined('APP_RELEASE_DATE')) define('APP_RELEASE_DATE', '2026-12-18');
 if (!defined('GITHUB_REPO')) define('GITHUB_REPO', 'frambudi75/NetScopePro');
 if (!defined('GITHUB_URL')) define('GITHUB_URL', 'https://github.com/' . GITHUB_REPO);
 
 $versions = [
+    ['ver' => '2.35.1', 'date' => '2026-12-18', 'changes' => [
+        'Monthly & Yearly Netwatch Latency & Availability Reporting: Added netwatch_daily_stats permanent daily rollup table with automatic backfill from netwatch_history',
+        'Netwatch KPI Cards, Month/Year Pickers & CSV Export: Upgraded Netwatch latency modal with 48h/7d/30d ranges, Month & Year selectors, Availability %, Avg/Peak Latency, Down Checks, and 1-click CSV export'
+    ]],
     ['ver' => '2.35.0', 'date' => '2026-12-18', 'changes' => [
         'Monthly & Yearly Port Traffic History & Reporting: Added switch_port_daily_stats permanent daily rollup table with automatic backfill from existing history so multi-year monthly/yearly reports load instantaneously without DB bloat',
         '7d / 30d, Month & Year Selectors + CSV Export: Added 7d, 30d, Month picker, Year selector, Total Transfer Volume (GB/TB) KPI card, and 1-click CSV report export to Port Traffic Bandwidth in switch-details.php'

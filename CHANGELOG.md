@@ -2,6 +2,13 @@
 
 All major functional changes, enhancements, and critical fixes are documented here.
 
+## [2.35.1] - 2026-12-18
+### Added & Enhanced
+- **Monthly & Yearly Netwatch Latency & Availability Reporting (`includes/db.php`, `cron_netwatch.php`, `api/netwatch-history.php`, `netwatch.php`)**:
+  - Added permanent daily rollup table `netwatch_daily_stats` (`total_checks`, `up_checks`, `down_checks`, `avg_latency`, `peak_latency`, `min_latency`) with automatic backfill from existing `netwatch_history` records.
+  - Updated `cron_netwatch.php` to atomically update daily stats on every ping cycle so monthly and yearly SLA/uptime history stays intact across years.
+  - Upgraded `api/netwatch-history.php` and `netwatch.php` modal with `48h`, `7d`, `30d` (hourly downsampled), Month picker (`YYYY-MM`), Year selector (`YYYY`), KPI cards (**Current**, **Avg Latency**, **Peak Latency**, **Availability %**, **Down Checks**), and **CSV** export.
+
 ## [2.35.0] - 2026-12-18
 ### Added & Enhanced
 - **Monthly & Yearly Port Traffic History & Reporting (`includes/db.php`, `cron_switch_poll.php`, `api/port-history.php`, `switch-details.php`)**:

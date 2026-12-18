@@ -529,6 +529,23 @@ function run_auto_migrations($db, $force = false) {
             INDEX idx_netwatch_time (netwatch_id, recorded_at),
             FOREIGN KEY (netwatch_id) REFERENCES netwatch(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8;");
+
+        $db->exec("CREATE TABLE IF NOT EXISTS netwatch_daily_stats (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            netwatch_id INT(11) NOT NULL,
+            stat_date DATE NOT NULL,
+            total_checks INT(11) NOT NULL DEFAULT 0,
+            up_checks INT(11) NOT NULL DEFAULT 0,
+            down_checks INT(11) NOT NULL DEFAULT 0,
+            avg_latency FLOAT NOT NULL DEFAULT 0,
+            peak_latency FLOAT NOT NULL DEFAULT 0,
+            min_latency FLOAT NOT NULL DEFAULT 0,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_netwatch_date (netwatch_id, stat_date),
+            KEY idx_nw_stat_date (stat_date),
+            CONSTRAINT fk_nw_daily_stats FOREIGN KEY (netwatch_id) REFERENCES netwatch(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
     } catch (Exception $e) {}
 
     // 16. Add maintenance column if not exists
@@ -833,6 +850,26 @@ function run_auto_migrations($db, $force = false) {
             WHERE switch_id IS NOT NULL AND port_name IS NOT NULL
               AND switch_id IN (SELECT id FROM switches)
             GROUP BY switch_id, port_name, DATE(recorded_at)
+        ");
+    } catch (Exception $e) {}
+
+    // 28d. Backfill netwatch_daily_stats from existing netwatch_history (one-time safe rollup)
+    try {
+        $db->exec("
+            INSERT IGNORE INTO netwatch_daily_stats
+                (netwatch_id, stat_date, total_checks, up_checks, down_checks, avg_latency, peak_latency, min_latency)
+            SELECT
+                netwatch_id,
+                DATE(recorded_at) as stat_date,
+                COUNT(*) as total_checks,
+                SUM(CASE WHEN status = 'up' THEN 1 ELSE 0 END) as up_checks,
+                SUM(CASE WHEN status = 'down' THEN 1 ELSE 0 END) as down_checks,
+                ROUND(COALESCE(AVG(CASE WHEN latency > 0 THEN latency END), 0), 2) as avg_latency,
+                ROUND(COALESCE(MAX(latency), 0), 2) as peak_latency,
+                ROUND(COALESCE(MIN(CASE WHEN latency > 0 THEN latency END), 0), 2) as min_latency
+            FROM netwatch_history
+            WHERE netwatch_id IN (SELECT id FROM netwatch)
+            GROUP BY netwatch_id, DATE(recorded_at)
         ");
     } catch (Exception $e) {}
 

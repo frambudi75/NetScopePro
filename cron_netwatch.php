@@ -214,10 +214,25 @@ foreach ($targets as $t) {
         echo "Error updating target $host: " . $e->getMessage() . "\n";
     }
 
-    // Recording History
+    // Recording History & Permanent Daily Summary
     try {
         $stmt = $db->prepare("INSERT INTO netwatch_history (netwatch_id, latency, status) VALUES (?, ?, ?)");
         $stmt->execute([$id, $latency, $new_status]);
+
+        $is_up_inc = ($new_status === 'up') ? 1 : 0;
+        $is_down_inc = ($new_status === 'down') ? 1 : 0;
+        $db->prepare("
+            INSERT INTO netwatch_daily_stats
+                (netwatch_id, stat_date, total_checks, up_checks, down_checks, avg_latency, peak_latency, min_latency)
+            VALUES (?, CURDATE(), 1, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                avg_latency = CASE WHEN VALUES(avg_latency) > 0 THEN ROUND(((avg_latency * GREATEST(1, up_checks)) + VALUES(avg_latency)) / (GREATEST(0, up_checks) + 1), 2) ELSE avg_latency END,
+                peak_latency = GREATEST(peak_latency, VALUES(peak_latency)),
+                min_latency = CASE WHEN VALUES(min_latency) > 0 AND (min_latency <= 0 OR VALUES(min_latency) < min_latency) THEN VALUES(min_latency) ELSE min_latency END,
+                up_checks = up_checks + VALUES(up_checks),
+                down_checks = down_checks + VALUES(down_checks),
+                total_checks = total_checks + 1
+        ")->execute([$id, $is_up_inc, $is_down_inc, $latency, $latency, $latency]);
     } catch (Exception $e) { /* silent */ }
 
     echo "Target $host: ". strtoupper($new_status) . " ({$latency}ms) (Fails: $new_fail_count)\n";

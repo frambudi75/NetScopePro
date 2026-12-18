@@ -401,25 +401,63 @@ function runScanner() {
 </div>
 
 <!-- History Modal -->
-<div id="historyModal" class="modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); align-items: center; justify-content: center; z-index: 1000;">
-    <div class="card" style="width: 100%; max-width: 800px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+<div id="historyModal" class="modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); align-items: center; justify-content: center; z-index: 1000; padding: 1rem;">
+    <div class="card" style="width: 100%; max-width: 960px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.75rem;">
             <div>
-                <h3 id="historyTitle">Latency History</h3>
-                <p style="font-size: 0.75rem; color: var(--text-muted);">Historical response time (ms) for this target.</p>
+                <h3 id="historyTitle" style="margin: 0;">Latency History</h3>
+                <p id="historySubtitle" style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">Historical response time (ms) and availability for this target.</p>
             </div>
-            <div style="display: flex; gap: 0.5rem; align-items: center;">
-                <select id="periodSelect" class="input-control" style="padding: 4px 8px; font-size: 0.75rem; width: auto;" onchange="refreshHistory()">
+            <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
+                <select id="periodSelect" class="input-control" style="padding: 4px 8px; font-size: 0.75rem; width: auto;" onchange="changeNwPeriod()">
                     <option value="1h">Last 1 Hour</option>
                     <option value="6h">Last 6 Hours</option>
-                    <option value="24h">Last 24 Hours</option>
+                    <option value="24h" selected>Last 24 Hours</option>
+                    <option value="48h">Last 48 Hours</option>
+                    <option value="7d">Last 7 Days</option>
+                    <option value="30d">Last 30 Days</option>
                 </select>
-                <button onclick="document.getElementById('historyModal').style.display='none'" style="background: none; border: none; color: var(--text-muted); cursor: pointer;">
+                <input type="month" id="nwMonthInput" class="input-control" value="<?php echo date('Y-m'); ?>" onchange="changeNwMonth(this.value)" title="Laporan Bulanan" style="padding: 4px 8px; font-size: 0.75rem; width: auto;">
+                <select id="nwYearSelect" class="input-control" onchange="changeNwYear(this.value)" title="Laporan Tahunan" style="padding: 4px 8px; font-size: 0.75rem; width: auto;">
+                    <option value="">Tahunan...</option>
+                    <?php for ($yr = (int)date('Y'); $yr >= (int)date('Y') - 3; $yr--): ?>
+                        <option value="<?php echo $yr; ?>"><?php echo $yr; ?></option>
+                    <?php endfor; ?>
+                </select>
+                <button type="button" onclick="exportNwCsv()" class="btn btn-secondary" style="padding: 5px 10px; font-size: 0.75rem;" title="Download Laporan CSV">
+                    <i data-lucide="download" style="width: 13px; height: 13px;"></i> CSV
+                </button>
+                <button type="button" onclick="document.getElementById('historyModal').style.display='none'" style="background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 4px;">
                     <i data-lucide="x"></i>
                 </button>
             </div>
         </div>
-        <div style="height: 350px;">
+
+        <!-- Netwatch KPI Summary -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.65rem; margin-bottom: 1rem;">
+            <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 6px; padding: 0.6rem; text-align: center;">
+                <div style="font-size: 0.66rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Current</div>
+                <div style="font-size: 1.05rem; font-weight: 800; color: #58a6ff; margin-top: 2px;" id="nw-stat-cur">—</div>
+            </div>
+            <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 6px; padding: 0.6rem; text-align: center;">
+                <div style="font-size: 0.66rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Avg Latency</div>
+                <div style="font-size: 1.05rem; font-weight: 800; color: var(--text); margin-top: 2px;" id="nw-stat-avg">—</div>
+            </div>
+            <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 6px; padding: 0.6rem; text-align: center;">
+                <div style="font-size: 0.66rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Peak Latency</div>
+                <div style="font-size: 1.05rem; font-weight: 800; color: #f59e0b; margin-top: 2px;" id="nw-stat-peak">—</div>
+            </div>
+            <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 6px; padding: 0.6rem; text-align: center;">
+                <div style="font-size: 0.66rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Availability</div>
+                <div style="font-size: 1.05rem; font-weight: 800; color: #10b981; margin-top: 2px;" id="nw-stat-uptime">—</div>
+            </div>
+            <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 6px; padding: 0.6rem; text-align: center;">
+                <div style="font-size: 0.66rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Down Checks</div>
+                <div style="font-size: 1.05rem; font-weight: 800; color: #f85149; margin-top: 2px;" id="nw-stat-down">—</div>
+            </div>
+        </div>
+
+        <div style="height: 330px;">
             <canvas id="latencyChart"></canvas>
         </div>
     </div>
@@ -428,21 +466,92 @@ function runScanner() {
 <script>
 let historyChart = null;
 let currentHistoryId = null;
+let currentNwMode = 'period';
+let currentNwMonth = '';
+let currentNwYear = '';
 
 function openHistoryModal(id, name) {
     currentHistoryId = id;
+    currentNwMode = 'period';
+    currentNwMonth = '';
+    currentNwYear = '';
+    const yrSel = document.getElementById('nwYearSelect');
+    if (yrSel) yrSel.value = '';
     document.getElementById('historyTitle').innerText = 'Latency: ' + name;
     document.getElementById('historyModal').style.display = 'flex';
     refreshHistory();
 }
 
-function refreshHistory() {
+function changeNwPeriod() {
+    currentNwMode = 'period';
+    currentNwMonth = '';
+    currentNwYear = '';
+    const yrSel = document.getElementById('nwYearSelect');
+    if (yrSel) yrSel.value = '';
+    refreshHistory();
+}
+
+function changeNwMonth(val) {
+    if (!val) return;
+    currentNwMode = 'month';
+    currentNwMonth = val;
+    currentNwYear = '';
+    const yrSel = document.getElementById('nwYearSelect');
+    if (yrSel) yrSel.value = '';
+    refreshHistory();
+}
+
+function changeNwYear(val) {
+    if (!val) return;
+    currentNwMode = 'year';
+    currentNwYear = val;
+    currentNwMonth = '';
+    refreshHistory();
+}
+
+function buildNwApiUrl(isCsv = false) {
     const period = document.getElementById('periodSelect').value;
-    fetch(`api/netwatch-history.php?id=${currentHistoryId}&period=${period}`)
+    let url = `api/netwatch-history.php?id=${currentHistoryId}`;
+    if (currentNwMode === 'month' && currentNwMonth) {
+        url += `&month=${encodeURIComponent(currentNwMonth)}`;
+    } else if (currentNwMode === 'year' && currentNwYear) {
+        url += `&year=${encodeURIComponent(currentNwYear)}`;
+    } else {
+        url += `&period=${encodeURIComponent(period)}`;
+    }
+    if (isCsv) url += '&export=csv';
+    return url;
+}
+
+function exportNwCsv() {
+    if (!currentHistoryId) return;
+    window.location.href = buildNwApiUrl(true);
+}
+
+function refreshHistory() {
+    fetch(buildNwApiUrl(false))
         .then(res => res.json())
         .then(data => {
+            const subEl = document.getElementById('historySubtitle');
+            if (subEl) {
+                if (data.mode === 'month') {
+                    subEl.textContent = `Laporan bulanan latency & availability (${data.period_label})`;
+                } else if (data.mode === 'year') {
+                    subEl.textContent = `Laporan tahunan latency & availability (${data.period_label})`;
+                } else {
+                    subEl.textContent = 'Historical response time (ms) and availability for this target.';
+                }
+            }
+
+            if (data.stats) {
+                document.getElementById('nw-stat-cur').textContent = data.stats.current_ms + ' ms';
+                document.getElementById('nw-stat-avg').textContent = data.stats.avg_ms + ' ms';
+                document.getElementById('nw-stat-peak').textContent = data.stats.peak_ms + ' ms';
+                document.getElementById('nw-stat-uptime').textContent = data.stats.uptime_pct + '%';
+                document.getElementById('nw-stat-down').textContent = data.stats.down_checks + ' / ' + data.stats.total_checks;
+            }
+
             const ctx = document.getElementById('latencyChart').getContext('2d');
-            
             if (historyChart) historyChart.destroy();
             
             historyChart = new Chart(ctx, {
@@ -480,7 +589,7 @@ function refreshHistory() {
                                 font: { family: 'JetBrains Mono', size: 10 },
                                 maxRotation: 0,
                                 autoSkip: true,
-                                maxTicksLimit: 10
+                                maxTicksLimit: 12
                             }
                         }
                     }
