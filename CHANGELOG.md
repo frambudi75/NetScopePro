@@ -2,6 +2,14 @@
 
 All major functional changes, enhancements, and critical fixes are documented here.
 
+## [2.36.0] - 2026-12-18
+### Added & Enhanced
+- **Optional Netwatch Bandwidth Monitoring (`includes/db.php`, `cron_netwatch.php`, `cron_cleanup.php`, `api/netwatch-bw-discover.php`, `api/netwatch-bw-history.php`, `netwatch.php`)**:
+  - Added opt-in per-target SNMP bandwidth monitoring (`bw_enabled = 0` by default) supporting both **SNMP Interface (64-bit IF-MIB)** and **MikroTik Simple Queue** (`mtxrQueueSimpleBytesIn`/`Out`) collection modes.
+  - Zero-lag polling in `cron_netwatch.php`: only polls targets with `bw_enabled = 1` that are currently UP, using a 750ms timeout and 1 retry.
+  - Added `netwatch_bw_history` (30-day retention in `cron_cleanup.php`) and `netwatch_bw_daily_stats` permanent daily rollup table for lightweight multi-year monthly/yearly reporting.
+  - Added SNMP interface/queue scanner in Add/Edit Netwatch modals, live `↓ / ↑` throughput badge in the Netwatch table, and a full Bandwidth Traffic modal (`1h/6h/24h/48h/7d/30d`, Month picker, Year selector, KPI cards, Total Volume, and CSV export).
+
 ## [2.35.1] - 2026-12-18
 ### Added & Enhanced
 - **Monthly & Yearly Netwatch Latency & Availability Reporting (`includes/db.php`, `cron_netwatch.php`, `api/netwatch-history.php`, `netwatch.php`)**:

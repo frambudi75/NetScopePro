@@ -32,7 +32,7 @@ set_time_limit(300);
 $db = get_db_connection();
 
 // Fetch all targets that need checking based on interval
-$targets = $db->query("SELECT * FROM netwatch WHERE last_check IS NULL OR TIMESTAMPDIFF(SECOND, last_check, NOW()) >= ping_interval")->fetchAll();
+$targets = $db->query("SELECT *, TIMESTAMPDIFF(SECOND, last_bw_poll, NOW()) AS bw_dt_sec FROM netwatch WHERE last_check IS NULL OR TIMESTAMPDIFF(SECOND, last_check, NOW()) >= ping_interval")->fetchAll();
 
 /**
  * Execute ICMP ping across multiple hosts concurrently using proc_open()
@@ -234,6 +234,71 @@ foreach ($targets as $t) {
                 total_checks = total_checks + 1
         ")->execute([$id, $is_up_inc, $is_down_inc, $latency, $latency, $latency]);
     } catch (Exception $e) { /* silent */ }
+
+    // Optional SNMP Bandwidth Polling (opt-in only, skipped when host is DOWN to avoid lag)
+    if (!empty($t['bw_enabled']) && $is_up && extension_loaded('snmp') && !empty($t['bw_if_index'])) {
+        try {
+            snmp_set_quick_print(1);
+            snmp_set_valueretrieval(SNMP_VALUE_PLAIN);
+            $snmp_ip = trim((string)($t['bw_snmp_host'] ?: $host));
+            $snmp_comm = trim((string)($t['bw_snmp_community'] ?: 'public'));
+            $if_idx = (int)$t['bw_if_index'];
+            $bw_mode = $t['bw_mode'] ?? 'snmp_if';
+
+            $curr_in = false;
+            $curr_out = false;
+            if ($bw_mode === 'mikrotik_queue') {
+                // MikroTik Simple Queue MIB: mtxrQueueSimpleBytesIn (.8) & BytesOut (.9)
+                $curr_in  = @snmp2_get($snmp_ip, $snmp_comm, ".1.3.6.1.4.1.14988.1.1.2.1.1.8.{$if_idx}", 750000, 1);
+                $curr_out = @snmp2_get($snmp_ip, $snmp_comm, ".1.3.6.1.4.1.14988.1.1.2.1.1.9.{$if_idx}", 750000, 1);
+            } else {
+                // Standard IF-MIB 64-bit HC counters with 32-bit fallback
+                $curr_in  = @snmp2_get($snmp_ip, $snmp_comm, ".1.3.6.1.2.1.31.1.1.1.6.{$if_idx}", 750000, 1);
+                $curr_out = @snmp2_get($snmp_ip, $snmp_comm, ".1.3.6.1.2.1.31.1.1.1.10.{$if_idx}", 750000, 1);
+                if ($curr_in === false || $curr_out === false) {
+                    $curr_in  = @snmp2_get($snmp_ip, $snmp_comm, ".1.3.6.1.2.1.2.2.1.10.{$if_idx}", 750000, 1);
+                    $curr_out = @snmp2_get($snmp_ip, $snmp_comm, ".1.3.6.1.2.1.2.2.1.16.{$if_idx}", 750000, 1);
+                }
+            }
+
+            if ($curr_in !== false && $curr_out !== false && is_numeric($curr_in) && is_numeric($curr_out)) {
+                $in_val = (float)$curr_in;
+                $out_val = (float)$curr_out;
+                $rx_bps = 0;
+                $tx_bps = 0;
+
+                if ($t['last_bw_in_bytes'] !== null && $t['last_bw_out_bytes'] !== null && !empty($t['last_bw_poll'])) {
+                    $dt = isset($t['bw_dt_sec']) && $t['bw_dt_sec'] !== null ? (int)$t['bw_dt_sec'] : (time() - strtotime($t['last_bw_poll']));
+                    if ($dt > 0 && $dt <= 86400) {
+                        $d_in  = ($in_val >= (float)$t['last_bw_in_bytes']) ? ($in_val - (float)$t['last_bw_in_bytes']) : 0;
+                        $d_out = ($out_val >= (float)$t['last_bw_out_bytes']) ? ($out_val - (float)$t['last_bw_out_bytes']) : 0;
+                        $rx_bps = (int)round(($d_in * 8) / $dt);
+                        $tx_bps = (int)round(($d_out * 8) / $dt);
+
+                        $db->prepare("INSERT INTO netwatch_bw_history (netwatch_id, rx_bps, tx_bps) VALUES (?, ?, ?)")
+                           ->execute([$id, $rx_bps, $tx_bps]);
+
+                        $db->prepare("
+                            INSERT INTO netwatch_bw_daily_stats
+                                (netwatch_id, stat_date, sample_count, avg_rx_bps, avg_tx_bps, peak_rx_bps, peak_tx_bps, total_rx_bytes, total_tx_bytes)
+                            VALUES (?, CURDATE(), 1, ?, ?, ?, ?, ?, ?)
+                            ON DUPLICATE KEY UPDATE
+                                avg_rx_bps = ROUND(((avg_rx_bps * sample_count) + VALUES(avg_rx_bps)) / (sample_count + 1)),
+                                avg_tx_bps = ROUND(((avg_tx_bps * sample_count) + VALUES(avg_tx_bps)) / (sample_count + 1)),
+                                peak_rx_bps = GREATEST(peak_rx_bps, VALUES(peak_rx_bps)),
+                                peak_tx_bps = GREATEST(peak_tx_bps, VALUES(peak_tx_bps)),
+                                total_rx_bytes = total_rx_bytes + VALUES(total_rx_bytes),
+                                total_tx_bytes = total_tx_bytes + VALUES(total_tx_bytes),
+                                sample_count = sample_count + 1
+                        ")->execute([$id, $rx_bps, $tx_bps, $rx_bps, $tx_bps, (int)round($d_in), (int)round($d_out)]);
+                    }
+                }
+
+                $db->prepare("UPDATE netwatch SET last_bw_in_bytes = ?, last_bw_out_bytes = ?, last_bw_poll = NOW(), last_rx_bps = ?, last_tx_bps = ? WHERE id = ?")
+                   ->execute([(int)$in_val, (int)$out_val, $rx_bps, $tx_bps, $id]);
+            }
+        } catch (Exception $e) { /* silent on SNMP error */ }
+    }
 
     echo "Target $host: ". strtoupper($new_status) . " ({$latency}ms) (Fails: $new_fail_count)\n";
 }

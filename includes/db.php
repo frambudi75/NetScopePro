@@ -546,11 +546,52 @@ function run_auto_migrations($db, $force = false) {
             KEY idx_nw_stat_date (stat_date),
             CONSTRAINT fk_nw_daily_stats FOREIGN KEY (netwatch_id) REFERENCES netwatch(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
+        $db->exec("CREATE TABLE IF NOT EXISTS netwatch_bw_history (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            netwatch_id INT(11) NOT NULL,
+            rx_bps BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            tx_bps BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            INDEX idx_nw_bw_time (netwatch_id, recorded_at),
+            CONSTRAINT fk_nw_bw_hist FOREIGN KEY (netwatch_id) REFERENCES netwatch(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
+        $db->exec("CREATE TABLE IF NOT EXISTS netwatch_bw_daily_stats (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            netwatch_id INT(11) NOT NULL,
+            stat_date DATE NOT NULL,
+            sample_count INT(11) NOT NULL DEFAULT 0,
+            avg_rx_bps BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            avg_tx_bps BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            peak_rx_bps BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            peak_tx_bps BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            total_rx_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            total_tx_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_nw_bw_date (netwatch_id, stat_date),
+            KEY idx_nw_bw_stat_date (stat_date),
+            CONSTRAINT fk_nw_bw_daily FOREIGN KEY (netwatch_id) REFERENCES netwatch(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
     } catch (Exception $e) {}
 
-    // 16. Add maintenance column if not exists
+    // 16. Add maintenance & optional bandwidth columns if not exists
     try {
-        $db->exec("ALTER TABLE netwatch ADD COLUMN maintenance_until DATETIME DEFAULT NULL");
+        $nw_cols = $db->query("SHOW COLUMNS FROM netwatch")->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('maintenance_until', $nw_cols)) $db->exec("ALTER TABLE netwatch ADD COLUMN maintenance_until DATETIME DEFAULT NULL");
+        if (!in_array('bw_enabled', $nw_cols)) $db->exec("ALTER TABLE netwatch ADD COLUMN bw_enabled TINYINT(1) NOT NULL DEFAULT 0");
+        if (!in_array('bw_mode', $nw_cols)) $db->exec("ALTER TABLE netwatch ADD COLUMN bw_mode VARCHAR(30) NOT NULL DEFAULT 'snmp_if'");
+        if (!in_array('bw_snmp_host', $nw_cols)) $db->exec("ALTER TABLE netwatch ADD COLUMN bw_snmp_host VARCHAR(100) DEFAULT NULL");
+        if (!in_array('bw_snmp_community', $nw_cols)) $db->exec("ALTER TABLE netwatch ADD COLUMN bw_snmp_community VARCHAR(100) DEFAULT 'public'");
+        if (!in_array('bw_if_index', $nw_cols)) $db->exec("ALTER TABLE netwatch ADD COLUMN bw_if_index INT DEFAULT NULL");
+        if (!in_array('bw_if_name', $nw_cols)) $db->exec("ALTER TABLE netwatch ADD COLUMN bw_if_name VARCHAR(100) DEFAULT NULL");
+        if (!in_array('last_bw_in_bytes', $nw_cols)) $db->exec("ALTER TABLE netwatch ADD COLUMN last_bw_in_bytes BIGINT UNSIGNED DEFAULT NULL");
+        if (!in_array('last_bw_out_bytes', $nw_cols)) $db->exec("ALTER TABLE netwatch ADD COLUMN last_bw_out_bytes BIGINT UNSIGNED DEFAULT NULL");
+        if (!in_array('last_bw_poll', $nw_cols)) $db->exec("ALTER TABLE netwatch ADD COLUMN last_bw_poll TIMESTAMP NULL DEFAULT NULL");
+        if (!in_array('last_rx_bps', $nw_cols)) $db->exec("ALTER TABLE netwatch ADD COLUMN last_rx_bps BIGINT UNSIGNED NOT NULL DEFAULT 0");
+        if (!in_array('last_tx_bps', $nw_cols)) $db->exec("ALTER TABLE netwatch ADD COLUMN last_tx_bps BIGINT UNSIGNED NOT NULL DEFAULT 0");
     } catch (Exception $e) { /* ignore if already exists */ }
 
     // 17. Convert tables to utf8mb4 for emoji support

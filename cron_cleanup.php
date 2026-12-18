@@ -41,6 +41,7 @@ $retention = [
     'switch_port_history'    => (int)Settings::get('retention_port_history', 30),
     'switch_health_history'  => (int)Settings::get('retention_health_history', 30),
     'netwatch_history'       => (int)Settings::get('retention_netwatch_history', 30),
+    'netwatch_bw_history'    => (int)Settings::get('retention_netwatch_history', 30),
     'audit_logs'             => (int)Settings::get('retention_audit_logs', 90),
     'switch_port_latest_counters' => 0, // Never auto-delete, this is always current
 ];
@@ -49,6 +50,7 @@ $timestamp_columns = [
     'switch_port_history'    => 'recorded_at',
     'switch_health_history'  => 'recorded_at',
     'netwatch_history'       => 'recorded_at',
+    'netwatch_bw_history'    => 'recorded_at',
     'audit_logs'             => 'created_at',
 ];
 

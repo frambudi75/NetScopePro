@@ -3,12 +3,16 @@
  * NetScope Pro Version Information
  */
 
-if (!defined('APP_VERSION')) define('APP_VERSION', '2.35.1');
+if (!defined('APP_VERSION')) define('APP_VERSION', '2.36.0');
 if (!defined('APP_RELEASE_DATE')) define('APP_RELEASE_DATE', '2026-12-18');
 if (!defined('GITHUB_REPO')) define('GITHUB_REPO', 'frambudi75/NetScopePro');
 if (!defined('GITHUB_URL')) define('GITHUB_URL', 'https://github.com/' . GITHUB_REPO);
 
 $versions = [
+    ['ver' => '2.36.0', 'date' => '2026-12-18', 'changes' => [
+        'Optional Netwatch Bandwidth Monitoring (SNMP IF-MIB & MikroTik Simple Queue): Opt-in per-target bandwidth polling in cron_netwatch.php with zero impact on standard ping targets or down hosts',
+        'Bandwidth Discovery & History Modal: Added api/netwatch-bw-discover.php, api/netwatch-bw-history.php, live throughput badges, 1h/6h/24h/48h/7d/30d + Month/Year charts, Total Volume (GB/TB) & CSV export, plus 30-day raw history cleanup & permanent daily rollups'
+    ]],
     ['ver' => '2.35.1', 'date' => '2026-12-18', 'changes' => [
         'Monthly & Yearly Netwatch Latency & Availability Reporting: Added netwatch_daily_stats permanent daily rollup table with automatic backfill from netwatch_history',
         'Netwatch KPI Cards, Month/Year Pickers & CSV Export: Upgraded Netwatch latency modal with 48h/7d/30d ranges, Month & Year selectors, Availability %, Avg/Peak Latency, Down Checks, and 1-click CSV export'
