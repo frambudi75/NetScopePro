@@ -1,8 +1,11 @@
 <aside class="sidebar">
     <div class="sidebar-header" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; min-height: 28px;">
-        <a href="index" class="sidebar-brand" style="display: flex; align-items: center; gap: 8px; text-decoration: none;" title="NetScope Pro">
+        <a href="index" class="sidebar-brand" style="display: flex; align-items: center; gap: 8px; text-decoration: none;" title="NetScope Pro - Community Edition">
             <i data-lucide="network" class="brand-icon" style="color: var(--primary); width: 20px; flex-shrink: 0;"></i>
-            <h2 class="logo-text" style="font-size: 1.05rem; font-weight: 700; color: var(--text); letter-spacing: -0.01em; margin: 0; white-space: nowrap;">NetScope <span style="color: var(--text-muted); font-weight: 400;">Pro</span></h2>
+            <div class="logo-text" style="line-height: 1.15; white-space: nowrap;">
+                <h2 style="font-size: 1.05rem; font-weight: 700; color: var(--text); letter-spacing: -0.01em; margin: 0;">NetScope <span style="color: var(--text-muted); font-weight: 400;">Pro</span></h2>
+                <span style="display: block; font-size: 0.6rem; font-weight: 600; letter-spacing: 0.11em; color: var(--text-muted); text-transform: uppercase; margin-top: 2px;">COMMUNITY EDITION</span>
+            </div>
         </a>
         <button id="sidebar-collapse-btn" class="sidebar-collapse-btn" type="button" title="Minimize / Expand Sidebar" aria-label="Toggle Sidebar">
             <svg id="collapse-icon-close" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
