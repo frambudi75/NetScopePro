@@ -268,6 +268,7 @@ if ($is_locked) {
                     <i data-lucide="server" style="width: 32px; height: 32px;"></i>
                 </div>
                 <h1 class="brand-title"><?php echo APP_NAME; ?></h1>
+                <div style="font-size: 0.68rem; font-weight: 700; letter-spacing: 0.14em; color: #58a6ff; text-transform: uppercase; margin: 2px 0 4px;">COMMUNITY EDITION</div>
                 <div class="brand-subtitle">Network Operations Console</div>
             </div>
 
