@@ -48,5 +48,10 @@ php /var/www/html/includes/db_upgrade.php || echo "[entrypoint] Warning: Initial
   done
 ) &
 
+# Ensure backups directory exists and is writable by Apache (www-data)
+mkdir -p /var/www/html/backups
+chown -R www-data:www-data /var/www/html/backups
+chmod 775 /var/www/html/backups
+
 # Start Apache in the foreground
 apache2-foreground

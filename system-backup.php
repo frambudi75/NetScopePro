@@ -17,7 +17,11 @@ if (!is_admin()) {
 
 $db = get_db_connection();
 $bdir = __DIR__ . '/backups';
-if (!is_dir($bdir)) @mkdir($bdir, 0755, true);
+if (!is_dir($bdir)) @mkdir($bdir, 0775, true);
+if (!is_dir($bdir) || !is_writable($bdir)) {
+    $bdir = rtrim(sys_get_temp_dir(), '/\\') . '/netscope_backups';
+    if (!is_dir($bdir)) @mkdir($bdir, 0755, true);
+}
 
 $msg = $_SESSION['backup_msg'] ?? '';
 $err = $_SESSION['backup_err'] ?? '';
@@ -267,7 +271,7 @@ include __DIR__ . '/includes/header.php';
         </div>
         <div>
             <strong style="display:block;margin-bottom:0.3rem;">Windows Task Scheduler</strong>
-            <code style="display:block;background:#0d1117;padding:0.6rem;border-radius:6px;overflow-x:auto;">D:\xampp\php\php.exe <?php echo htmlspecialchars(realpath(__DIR__ . '/cron_backup.php') ?: 'D:\xampp\htdocs\netscopepro\cron_backup.php'); ?> --force</code>
+            <code style="display:block;background:#0d1117;padding:0.6rem;border-radius:6px;overflow-x:auto;">D:\xampp\php\php.exe <?php echo htmlspecialchars((strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? realpath(__DIR__ . '/cron_backup.php') : 'D:\xampp\htdocs\netscopepro\cron_backup.php')); ?> --force</code>
         </div>
     </div>
 </div>
