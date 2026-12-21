@@ -92,6 +92,7 @@
                 ['users', 'users', 'User Management'],
                 ['logs', 'scroll', 'Audit Logs'],
                 ['settings', 'settings', 'System Settings'],
+                ['system-backup', 'archive', 'Backup & Restore'],
             ];
             foreach ($admin_items as $item):
                 $is_active = ($current == $item[0] . '.php');

@@ -44,7 +44,8 @@
                                 'Managed Switches' => 'server',
                                 'Topology' => 'map',
                                 'Conflict Center' => 'shield-alert',
-                                'Loop Detective' => 'search-check'
+                                'Loop Detective' => 'search-check',
+                                'System Backup & Restore' => 'archive'
                             ];
                             $current_icon = $icon_map[$page_title] ?? 'hash';
                             ?>

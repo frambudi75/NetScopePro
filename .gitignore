@@ -22,6 +22,7 @@ sql/*.sql
 !sql/database.sql
 uploads/*
 !uploads/.gitkeep
+backups/*.json
 
 # IPManager Debug/Scratch
 scratch/
